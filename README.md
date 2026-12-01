@@ -12,6 +12,8 @@ go install github.com/GZJ/gportless/cmd/gportless@latest
 
 To install from a local checkout, run `go install ./cmd/gportless` from the repository root. Add the Go binary directory to your PATH.
 
+Run `gportless version` (or `gportless --version`) to inspect the installed binary. It reports its version, Go toolchain, target platform and available Git metadata. Release archives also include a UTC build timestamp.
+
 ## Run an app in one command
 
 ```sh

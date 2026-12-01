@@ -8,6 +8,11 @@ builds:
       - CGO_ENABLED=0
     flags:
       - -trimpath
+    ldflags:
+      - -s -w
+      - -X github.com/GZJ/gportless/internal/cli.releaseVersion=v{{ .Version }}
+      - -X github.com/GZJ/gportless/internal/cli.releaseCommit={{ .FullCommit }}
+      - -X github.com/GZJ/gportless/internal/cli.buildDate={{ .Date }}
     goos: [linux, darwin, windows]
     goarch: [amd64, arm64]
 

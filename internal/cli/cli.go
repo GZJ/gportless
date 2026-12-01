@@ -36,6 +36,9 @@ func port(s string) (int, error) {
 
 func printJSON(v any) error { return json.NewEncoder(os.Stdout).Encode(v) }
 func Run(ctx context.Context, args []string) error {
+	if len(args) == 1 && (args[0] == "version" || args[0] == "--version") {
+		return printVersion(os.Stdout)
+	}
 	if len(args) == 0 || args[0] == "--help" || args[0] == "help" {
 		fmt.Println(usage)
 		return nil

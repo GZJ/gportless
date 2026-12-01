@@ -27,6 +27,7 @@ Proxy
 Certificates and diagnostics
   trust [status [--json] | remove]
   doctor HOST
+  version (or --version)
 
 run, register and alias also accept --http-port or --https-port.`
 
