@@ -48,6 +48,20 @@ func TestManagedApp(t *testing.T) {
 	}
 }
 
+// The managed process spawns a descendant which owns the actual listener.
+func TestManagedParent(t *testing.T) {
+	if os.Getenv("GPORTLESS_TEST_STOP_FILE") == "" {
+		return
+	}
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := exec.Command(self, "-test.run=^TestManagedApp$").Run(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func eventually(t *testing.T, check func() bool) {
 	t.Helper()
 	for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); {
@@ -79,7 +93,7 @@ func TestCLIWorkflows(t *testing.T) {
 		t.Fatalf("build: %s: %v", output, err)
 	}
 
-	for _, mode := range []string{"run", "resident"} {
+	for _, mode := range []string{"run", "crash", "resident"} {
 		t.Run(mode, func(t *testing.T) {
 			state := t.TempDir()
 			cfg := filepath.Join(state, "config.toml")
@@ -125,6 +139,45 @@ func TestCLIWorkflows(t *testing.T) {
 				defer res.Body.Close()
 				body, err := io.ReadAll(res.Body)
 				return err == nil && res.StatusCode == 200 && string(body) == want
+			}
+			if mode == "crash" {
+				self, err := os.Executable()
+				if err != nil {
+					t.Fatal(err)
+				}
+				stopFile := filepath.Join(state, "stop")
+				child := cmd(ctx, "run", mode, "--http-port", port, "--", self, "-test.run=^TestManagedParent$")
+				child.Env = append(os.Environ(), "GPORTLESS_TEST_STOP_FILE="+stopFile)
+				if err := child.Start(); err != nil {
+					t.Fatal(err)
+				}
+				defer func() {
+					os.WriteFile(stopFile, nil, 0600)
+					if child.ProcessState == nil {
+						child.Process.Kill()
+						child.Wait()
+					}
+				}()
+				eventually(t, func() bool { return served("http://" + host) })
+				var route struct{ Upstream struct{ Port int } }
+				if err := json.Unmarshal(call("routes", mode, "--json"), &route); err != nil || route.Upstream.Port == 0 {
+					t.Fatal("invalid route", err)
+				}
+				if err := child.Process.Kill(); err != nil {
+					t.Fatal(err)
+				}
+				if err := child.Wait(); err == nil {
+					t.Fatal("launcher exited successfully after kill")
+				}
+				eventually(t, func() bool {
+					l, err := net.Listen("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(route.Upstream.Port)))
+					if err != nil {
+						return false
+					}
+					l.Close()
+					return true
+				})
+				return
 			}
 			if mode == "run" {
 				self, err := os.Executable()

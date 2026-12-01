@@ -100,3 +100,24 @@ func command(args []string) (*exec.Cmd, error) {
 	}
 	return nil, fmt.Errorf("cannot run batch wrapper %s directly; pass its native executable or node entrypoint", path)
 }
+
+func inheritOwnerPipe(c *exec.Cmd, reader *os.File) (uintptr, error) {
+	fd := reader.Fd()
+	handle := syscall.Handle(fd)
+	if err := syscall.SetHandleInformation(handle, syscall.HANDLE_FLAG_INHERIT, syscall.HANDLE_FLAG_INHERIT); err != nil {
+		return 0, err
+	}
+	c.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NEW_PROCESS_GROUP, AdditionalInheritedHandles: []syscall.Handle{handle}}
+	return fd, nil
+}
+
+// A synchronous pipe can be read in the supervisor without sharing the
+// launcher's I/O completion port.
+func ownerPipe() (*os.File, *os.File, error) {
+	var r, w windows.Handle
+	if err := windows.CreatePipe(&r, &w, nil, 0); err != nil {
+		return nil, nil, err
+	}
+	return os.NewFile(uintptr(r), "owner reader"), os.NewFile(uintptr(w), "owner writer"), nil
+}
+func closeOnExec(fd uintptr) { syscall.CloseOnExec(syscall.Handle(fd)) }

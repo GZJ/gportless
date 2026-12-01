@@ -60,3 +60,9 @@ Reuse the same registration key when retrying a creation request. The default le
 | Release on shutdown | `DELETE /v1/routes/{id}` |
 
 For a fixed mapping that survives a proxy restart, use `"lifetime":"persistent"` and omit `ttlSeconds`. The CLI equivalent is `gportless alias api 8080`.
+
+## Managed process cleanup
+
+`gportless run` launches a supervisor for each application. If the launcher exits unexpectedly, its private pipe closes and the supervisor terminates the application's process group on Linux and macOS, or its Job Object on Windows. On Unix, descendants that deliberately leave the managed process group are outside its scope. After a launcher crash, the route expires at its lease deadline.
+
+`register` and `alias` publish existing listeners. Their process lifecycle stays with the application that started them.
