@@ -64,7 +64,8 @@ jobs:
           name: snapshot
           path: dist
       - name: Verify archive, interrupt handling, HTTPS and Python registration
-        run: python .github/scripts/native_smoke.py
+        # Linux supports unattended trust installation. Desktop trust stores may prompt for approval.
+        run: python .github/scripts/native_smoke.py ${{ runner.os == 'Linux' && '--system-trust' || '' }}
 
   release:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')

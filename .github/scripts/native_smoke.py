@@ -1,4 +1,5 @@
 """Exercise the packaged binary on a disposable GitHub-hosted runner."""
+import argparse
 import ctypes
 import hashlib
 import http.server
@@ -28,7 +29,7 @@ class Backend(http.server.BaseHTTPRequestHandler):
         self.wfile.write(b"hello from Python")
 
 
-def check(cli, state, port, backend_port):
+def check(cli, state, port, backend_port, system_trust):
     discovery = json.loads((state / "control.json").read_text())
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -52,7 +53,7 @@ def check(cli, state, port, backend_port):
     renewed = request("POST", path + "/renew", key)
     assert renewed["revision"] > route["revision"]
     trust = json.loads(subprocess.check_output([*cli, "trust", "status"]))
-    assert trust["systemTrusted"], trust
+    assert trust["systemTrusted"] == system_trust, trust
     # Verify hostname and leaf chain independently of the runner's DNS resolver.
     context = ssl.create_default_context(cafile=trust["pem"])
     with socket.create_connection(("127.0.0.1", port), timeout=5) as raw:
@@ -132,12 +133,14 @@ def unpack_binary(dist, destination):
     return destination / ("gportless.exe" if target == "windows" else "gportless")
 
 
-def main():
+def main(system_trust):
     with tempfile.TemporaryDirectory() as work:
         state = Path(work)
         binary = unpack_binary(Path("dist"), state / "package")
-        cli = [str(binary), "--state-dir", work]
-        # Keep the CA separate while exercising the runner user's real trust store.
+        config = state / "config.toml"
+        config.touch()
+        cli = [str(binary), "--state-dir", work, "--config", str(config)]
+        # Generate a fresh CA for this run.
         os.environ["LOCALAPPDATA" if os.name == "nt" else "XDG_DATA_HOME"] = work
         with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Backend) as backend:
             threading.Thread(target=backend.serve_forever, daemon=True).start()
@@ -145,18 +148,26 @@ def main():
                 probe.bind(("127.0.0.1", 0))
                 port = probe.getsockname()[1]
             try:
-                for _ in range(2):
-                    subprocess.run([*cli, "trust"], check=True)
+                if system_trust:
+                    for _ in range(2):
+                        subprocess.run([*cli, "trust"], check=True, timeout=60)
                 subprocess.run([*cli, "proxy", "start", "--https-port", str(port)], check=True)
                 try:
-                    subprocess.run([*cli, "doctor", "localhost"], check=True)
-                    check(cli, state, port, backend.server_port)
+                    doctor = subprocess.run([*cli, "doctor", "localhost"], capture_output=True, text=True, timeout=15)
+                    print(doctor.stdout, end="", flush=True)
+                    print(doctor.stderr, end="", file=sys.stderr, flush=True)
+                    if system_trust:
+                        doctor.check_returncode()
+                    elif doctor.returncode == 0 or "system TLS verification failed" not in doctor.stderr:
+                        raise AssertionError(f"Unexpected doctor result: {doctor.stdout} {doctor.stderr}")
+                    check(cli, state, port, backend.server_port, system_trust)
                     check_interrupt(cli, backend.server_port)
                 finally:
                     subprocess.run([*cli, "proxy", "stop", "--force"], check=True)
             finally:
                 backend.shutdown()
-                subprocess.run([*cli, "trust", "remove"], check=True)
+                if system_trust:
+                    subprocess.run([*cli, "trust", "remove"], check=True, timeout=60)
                 status = json.loads(subprocess.check_output([*cli, "trust", "status"]))
                 assert not status["systemTrusted"], status
 
@@ -165,4 +176,6 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["--ctrl-c"]:
         windows_ctrl_c(int(sys.argv[2]))
     else:
-        main()
+        parser = argparse.ArgumentParser(description=__doc__)
+        parser.add_argument("--system-trust", action="store_true", help="Install and remove the test CA in the system trust store")
+        main(parser.parse_args().system_trust)
