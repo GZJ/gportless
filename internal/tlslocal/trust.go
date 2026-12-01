@@ -108,15 +108,27 @@ func changeTrust(op, path, fp string, cert *x509.Certificate) error {
 	return fmt.Errorf("unsupported platform")
 }
 
-func linuxTrust(op, path, fp string, raw []byte) error {
-	update := "update-ca-certificates"
-	base := "/usr/local/share/ca-certificates"
-	if _, e := exec.LookPath(update); e != nil {
-		update = "update-ca-trust"
-		base = "/etc/pki/ca-trust/source/anchors"
-		if _, e := exec.LookPath(update); e != nil {
-			return fmt.Errorf("unsupported system trust store; CA: %s", path)
+// The updater runs with elevated privileges. Resolve it in system directories
+// even when an interactive user's PATH omits sbin.
+func linuxTrustStore() (update, anchors string) {
+	for _, store := range []struct{ tool, anchors string }{
+		{"update-ca-certificates", "/usr/local/share/ca-certificates"},
+		{"update-ca-trust", "/etc/pki/ca-trust/source/anchors"},
+	} {
+		for _, dir := range []string{"/usr/sbin", "/usr/bin", "/sbin", "/bin"} {
+			path := filepath.Join(dir, store.tool)
+			if _, err := exec.LookPath(path); err == nil {
+				return path, store.anchors
+			}
 		}
+	}
+	return "", ""
+}
+
+func linuxTrust(op, path, fp string, raw []byte) error {
+	update, base := linuxTrustStore()
+	if update == "" {
+		return fmt.Errorf("could not find update-ca-certificates or update-ca-trust in system directories; CA: %s", path)
 	}
 	dst := filepath.Join(base, "gportless-"+fp+".crt")
 	if op == "install" {
