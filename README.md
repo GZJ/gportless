@@ -33,6 +33,18 @@ gportless register api 8080 --persistent
 
 Open `http://api.localhost:1355`. Browse registered services at `http://localhost:1355/`. The mapping survives a proxy restart. Remove it with `gportless unregister <route-id>`, or clear every registration on the running proxy with `gportless unregister --all`.
 
+### Use the default HTTPS port
+
+`gportless proxy start` defaults to HTTPS on port 443. On Linux systems that restrict low ports, grant the binary installed by `go install` permission to bind them:
+
+```sh
+sudo setcap 'cap_net_bind_service=+ep' "$(command -v gportless)"
+```
+
+Reapply the capability after `go install` replaces the binary. The HTTP example on port 1355 works without this step.
+
+Run `gportless trust` once as your usual user to trust the local CA. Then start the proxy as the same user with `gportless proxy start`. If the HTTP example is already running, stop it with `gportless proxy stop` before switching ports.
+
 The default configuration file is `~/.config/gportless/config.toml` on Windows, macOS, and Linux. [Configuration, HTTPS and HTTP API](docs/usage.md)
 
 ## Release
