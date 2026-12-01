@@ -1,0 +1,56 @@
+# gportless
+
+gportless is a local development proxy written in Go and modeled on [portless](https://github.com/vercel-labs/portless). Start an app with the CLI, or give an existing service a hostname by registering its port through the HTTP API.
+
+## Install
+
+With Go 1.25 or later, run
+
+```sh
+go install github.com/GZJ/gportless/cmd/gportless@latest
+```
+
+To install from a local checkout, run `go install ./cmd/gportless` from the repository root. Add the Go binary directory to your PATH.
+
+## Run an app in one command
+
+```sh
+gportless run web --http-port 1355 --app-port 8080 -- python -m http.server 8080 --bind 127.0.0.1
+```
+
+Open `http://web.localhost:1355`. Ctrl+C stops the app and releases its route. Use `python3` if that is your Python 3 command.
+
+## Start the proxy and register a service
+
+With your service already listening on port 8080, run:
+
+```sh
+gportless proxy start --http-port 1355
+gportless register api 8080 --persistent
+```
+
+Open `http://api.localhost:1355`. Browse registered services at `http://localhost:1355/`. The mapping survives a proxy restart. Remove it with `gportless unregister <route-id>`.
+
+The default configuration file is `~/.config/gportless/config.toml` on Windows, macOS, and Linux. [Configuration, HTTPS and HTTP API](docs/usage.md)
+
+## Release
+
+With GoReleaser v2.20.0 installed, preview the release archives in `dist/` locally.
+
+```sh
+goreleaser check
+goreleaser release --snapshot --clean
+```
+
+To publish, tag the release commit and push the tag (replace `v0.1.0` with the intended version).
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+After all six native CI jobs pass, GitHub Actions publishes the archives and SHA-256 checksums to GitHub Releases. A tag such as `v0.1.0-rc.1` creates a prerelease.
+
+## License
+
+[MIT](LICENSE)

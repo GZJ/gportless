@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Registered services · gportless</title>
+<style>
+:root { color-scheme: light; font-family: Inter, system-ui, sans-serif; }
+body { margin: 0; min-height: 100svh; display: grid; place-items: center; background: #fff; color: #171717; }
+main { box-sizing: border-box; width: min(100%, 32rem); padding: 2rem 1rem; text-align: center; }
+h1 { margin: 0 0 1.5rem; font-size: 1.125rem; font-weight: 600; }
+ul { display: grid; gap: .625rem; margin: 0; padding: 0; list-style: none; }
+li { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: .9rem 1rem; border: 1px solid #d8d8d8; border-radius: .625rem; text-align: left; }
+a { min-width: 0; overflow-wrap: anywhere; color: inherit; text-underline-offset: .2em; }
+code { white-space: nowrap; }
+span { text-align: right; }
+span, p { font-size: .875rem; color: #666; }
+</style>
+</head>
+<body><main>
+<h1>Registered services</h1>
+{{if .}}<ul>{{range .}}
+<li><a href="{{.URL}}">{{.Hostname}}</a><span><code>{{address .Upstream}}</code>{{if .Pending}} · Starting{{end}}</span></li>
+{{end}}</ul>{{else}}<p>No services registered.</p>{{end}}
+</main></body>
+</html>

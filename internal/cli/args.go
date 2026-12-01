@@ -1,0 +1,126 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+)
+
+const usage = `Usage: gportless [--config FILE] [--state-dir DIR] COMMAND
+
+Applications
+  run NAME [--app-port N] [--ttl 60s] [--json] -- COMMAND [ARGS...]
+  register NAME PORT [--ttl 60s | --persistent] [--json]
+  alias NAME PORT [--json]
+
+Routes
+  routes [NAME] [--json]
+  url NAME
+  unregister ID
+
+Proxy
+  proxy start [--foreground] [--http-port N | --https-port N]
+  proxy status [--json]
+  proxy stop [--force]
+
+Certificates and diagnostics
+  trust [status [--json] | remove]
+  doctor HOST
+
+run, register and alias also accept --http-port or --https-port.`
+
+type options map[string]string
+
+func parse(args []string) ([]string, options, []string, error) {
+	var words []string
+	o := options{}
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch a {
+		case "--":
+			return words, o, args[i+1:], validate(words, o, args[i+1:])
+		case "--state-dir", "--config", "--ttl", "--app-port", "--http-port", "--https-port":
+			i++
+			if i == len(args) || args[i] == "" || strings.HasPrefix(args[i], "--") {
+				return nil, nil, nil, fmt.Errorf("%s needs a value", a)
+			}
+			o[a] = args[i]
+		case "--foreground", "--persistent", "--force", "--json":
+			o[a] = "1"
+		default:
+			if strings.HasPrefix(a, "-") {
+				return nil, nil, nil, fmt.Errorf("unknown flag %s", a)
+			}
+			words = append(words, a)
+		}
+	}
+	return words, o, nil, validate(words, o, nil)
+}
+
+// Validate the entire invocation before loading configuration or touching the daemon.
+func validate(words []string, opts options, child []string) error {
+	if len(words) == 0 {
+		return errors.New("missing command (see gportless --help)")
+	}
+	command := words[0]
+	args := words[1:]
+	if command == "proxy" || command == "trust" && len(args) > 0 {
+		if len(args) == 0 {
+			return errors.New("proxy requires start, status or stop")
+		}
+		command += " " + args[0]
+		args = args[1:]
+	}
+	if command == "run" && len(child) == 0 {
+		return errors.New("run requires -- COMMAND [ARGS...]")
+	}
+	if command != "run" && child != nil {
+		return fmt.Errorf("%s does not accept a child command", command)
+	}
+
+	var count int
+	var flags string
+	switch command {
+	case "run":
+		count, flags = 1, "--app-port --http-port --https-port --ttl --json"
+	case "register":
+		count, flags = 2, "--persistent --http-port --https-port --ttl --json"
+	case "alias":
+		count, flags = 2, "--http-port --https-port --json"
+	case "routes":
+		count, flags = min(1, len(args)), "--json"
+	case "url", "unregister", "doctor":
+		count = 1
+	case "proxy start":
+		flags = "--foreground --http-port --https-port"
+	case "proxy status", "trust status":
+		flags = "--json"
+	case "proxy stop":
+		flags = "--force"
+	case "trust", "trust remove":
+	case "_daemon":
+		flags = "--http-port --https-port"
+		if len(args) == 1 && args[0] == "resident" {
+			count = 1
+		}
+	default:
+		return fmt.Errorf("unknown command %q (see gportless --help)", command)
+	}
+	if len(args) != count {
+		return fmt.Errorf("invalid arguments for %s (see gportless --help)", command)
+	}
+	allowed := strings.Fields(flags)
+	for flag := range opts {
+		if flag != "--config" && flag != "--state-dir" && !slices.Contains(allowed, flag) {
+			return fmt.Errorf("%s does not accept %s", command, flag)
+		}
+	}
+	if opts["--http-port"] != "" && opts["--https-port"] != "" {
+		return errors.New("choose one listener")
+	}
+	if opts["--ttl"] != "" && opts["--persistent"] != "" {
+		return errors.New("--persistent and --ttl cannot be combined")
+	}
+	return nil
+}
