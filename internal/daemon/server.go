@@ -28,6 +28,8 @@ import (
 	"github.com/gofrs/flock"
 )
 
+var ErrAlreadyRunning = errors.New("instance already running")
+
 type server struct {
 	cfg                config.Config
 	routes             *registry.Store
@@ -85,7 +87,7 @@ func Serve(parent context.Context, c config.Config, resident bool) error {
 		return e
 	}
 	if !ok {
-		return fmt.Errorf("instance already running")
+		return ErrAlreadyRunning
 	}
 	defer lock.Unlock()
 	ctx, cancel := context.WithCancel(parent)
@@ -145,6 +147,9 @@ func Serve(parent context.Context, c config.Config, resident bool) error {
 		if e != nil {
 			if ip == "::1" && (errors.Is(e, syscall.EADDRNOTAVAIL) || errors.Is(e, syscall.EAFNOSUPPORT)) {
 				continue
+			}
+			if errors.Is(e, os.ErrPermission) {
+				return fmt.Errorf("%w; choose an available high port with --%s-port", e, c.Proxy.Scheme)
 			}
 			return e
 		}

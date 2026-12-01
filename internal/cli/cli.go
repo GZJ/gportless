@@ -62,7 +62,11 @@ func Run(ctx context.Context, args []string) error {
 	}
 	switch w[0] {
 	case "_daemon":
-		return daemon.Serve(ctx, c, len(w) > 1)
+		err := daemon.Serve(ctx, c, len(w) > 1)
+		if err != nil && !errors.Is(err, daemon.ErrAlreadyRunning) {
+			fmt.Fprintln(os.Stdout, err)
+		}
+		return err
 	case "trust":
 		return tlslocal.Trust(c.PKI, w[1:])
 	case "proxy":

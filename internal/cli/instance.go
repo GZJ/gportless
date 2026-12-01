@@ -1,11 +1,13 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/GZJ/gportless/client"
@@ -75,16 +77,25 @@ func ensure(ctx context.Context, c config.Config, o options, resident bool) (*cl
 	cmd := exec.Command(bin, args...)
 	runner.Detach(cmd)
 	cmd.Stderr = log
-	cmd.Stdout = log
+	var startup bytes.Buffer
+	cmd.Stdout = &startup
 	if e = cmd.Start(); e != nil {
 		return nil, e
 	}
 	// A long-lived foreground registration can outlive a losing concurrent daemon start.
-	go cmd.Wait()
+	failed := make(chan string, 1)
+	go func() {
+		cmd.Wait()
+		if msg := strings.TrimSpace(startup.String()); msg != "" {
+			failed <- msg
+		}
+	}()
 	for until := time.Now().Add(5 * time.Second); time.Now().Before(until); {
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
+		case msg := <-failed:
+			return nil, fmt.Errorf("proxy did not start: %s", msg)
 		case <-time.After(50 * time.Millisecond):
 		}
 		if api, e = probe(ctx, c); e == nil {
