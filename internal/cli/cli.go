@@ -116,6 +116,14 @@ func Run(ctx context.Context, args []string) error {
 		fmt.Println(result.PublicURL)
 		return nil
 	case "unregister":
+		if o["--all"] != "" {
+			var result struct{ Removed int }
+			if _, err := api.Do(ctx, "POST", "/internal/clear-routes", "", "", nil, &result); err != nil {
+				return err
+			}
+			_, err := fmt.Printf("Registrations removed: %d\n", result.Removed)
+			return err
+		}
 		tag, e := api.Do(ctx, "GET", "/v1/routes/"+url.PathEscape(w[1]), "", "", nil, nil)
 		if e != nil {
 			return e

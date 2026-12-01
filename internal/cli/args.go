@@ -17,7 +17,7 @@ Applications
 Routes
   routes [NAME] [--json]
   url NAME
-  unregister ID
+  unregister ID | unregister --all
 
 Proxy
   proxy start [--foreground] [--http-port N | --https-port N]
@@ -47,7 +47,7 @@ func parse(args []string) ([]string, options, []string, error) {
 				return nil, nil, nil, fmt.Errorf("%s needs a value", a)
 			}
 			o[a] = args[i]
-		case "--foreground", "--persistent", "--force", "--json":
+		case "--all", "--foreground", "--persistent", "--force", "--json":
 			o[a] = "1"
 		default:
 			if strings.HasPrefix(a, "-") {
@@ -91,7 +91,12 @@ func validate(words []string, opts options, child []string) error {
 		count, flags = 2, "--http-port --https-port --json"
 	case "routes":
 		count, flags = min(1, len(args)), "--json"
-	case "url", "unregister", "doctor":
+	case "unregister":
+		flags = "--all"
+		if opts["--all"] == "" {
+			count = 1
+		}
+	case "url", "doctor":
 		count = 1
 	case "proxy start":
 		flags = "--foreground --http-port --https-port"

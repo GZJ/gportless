@@ -97,6 +97,10 @@ func (s *Store) save(id string, v *Entry) error {
 		snap.Entries = append(snap.Entries, *v)
 	}
 	sort.Slice(snap.Entries, func(i, j int) bool { return snap.Entries[i].Record.Hostname < snap.Entries[j].Record.Hostname })
+	return s.writeSnapshot(snap)
+}
+
+func (s *Store) writeSnapshot(snap snapshot) error {
 	b, e := json.MarshalIndent(snap, "", "  ")
 	if e != nil {
 		return e
@@ -105,6 +109,31 @@ func (s *Store) save(id string, v *Entry) error {
 	s.mu.Unlock()
 	defer s.mu.Lock()
 	return state.Write(s.path, b)
+}
+
+// Clear revokes the current registrations and commits persistent removals together.
+func (s *Store) Clear() (int, error) {
+	s.writer.Lock()
+	defer s.writer.Unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.expire()
+	for _, entry := range s.entries {
+		if entry.Record.Lifetime == "persistent" {
+			if err := s.writeSnapshot(snapshot{Version: 1}); err != nil {
+				return 0, err
+			}
+			break
+		}
+	}
+	count := len(s.entries)
+	until := time.Now().Add(time.Minute)
+	for _, entry := range s.entries {
+		s.revoked[entry.Digest] = until
+	}
+	clear(s.entries)
+	clear(s.hosts)
+	return count, nil
 }
 
 func (s *Store) expire() {

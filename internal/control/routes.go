@@ -48,6 +48,14 @@ func Routes(mux *http.ServeMux, cfg config.Config, store *registry.Store) {
 		JSON(w, 200, map[string]string{"publicUrl": cfg.URL(n)})
 	})
 	mux.HandleFunc("GET /v1/routes", func(w http.ResponseWriter, r *http.Request) { JSON(w, 200, store.List()) })
+	mux.HandleFunc("POST /internal/clear-routes", func(w http.ResponseWriter, r *http.Request) {
+		n, err := store.Clear()
+		if err != nil {
+			Error(w, err)
+			return
+		}
+		JSON(w, http.StatusOK, map[string]int{"removed": n})
+	})
 	lookup := func(byName bool) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			v := r.PathValue("id")

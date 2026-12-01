@@ -139,3 +139,30 @@ func TestFailedSnapshotLeavesCommittedRoute(t *testing.T) {
 		t.Fatalf("changed route after failed write: %+v", got)
 	}
 }
+
+func TestClearRegistrations(t *testing.T) {
+	cfg, store := fixture(t)
+	for i, lifetime := range []string{"persistent", "lease"} {
+		name := []string{"api.localhost", "web.localhost"}[i]
+		_, _, err := store.Create(protocol.Route{Hostname: name, Port: 8080 + i, Lifetime: lifetime}, strings.Repeat(name, 8), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if count, err := store.Clear(); count != 2 || err != nil {
+		t.Fatal(count, err)
+	}
+	if count, err := store.Clear(); count != 0 || err != nil {
+		t.Fatal(count, err)
+	}
+	if _, _, err := store.Create(protocol.Route{Hostname: "api.localhost", Port: 8080, Lifetime: "persistent"}, strings.Repeat("api.localhost", 8), false); err == nil {
+		t.Fatal("retired registration key accepted")
+	}
+	restored, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(restored.List()) != 0 {
+		t.Fatal("cleared routes survived restart")
+	}
+}

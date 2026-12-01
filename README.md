@@ -31,7 +31,7 @@ gportless proxy start --http-port 1355
 gportless register api 8080 --persistent
 ```
 
-Open `http://api.localhost:1355`. Browse registered services at `http://localhost:1355/`. The mapping survives a proxy restart. Remove it with `gportless unregister <route-id>`.
+Open `http://api.localhost:1355`. Browse registered services at `http://localhost:1355/`. The mapping survives a proxy restart. Remove it with `gportless unregister <route-id>`, or clear every registration on the running proxy with `gportless unregister --all`.
 
 The default configuration file is `~/.config/gportless/config.toml` on Windows, macOS, and Linux. [Configuration, HTTPS and HTTP API](docs/usage.md)
 
