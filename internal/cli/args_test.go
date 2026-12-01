@@ -35,3 +35,19 @@ func TestRunPreservesChildArguments(t *testing.T) {
 		t.Fatal(words, options, got, err)
 	}
 }
+
+func TestSudoUserGuard(t *testing.T) {
+	for _, words := range [][]string{{"trust"}, {"proxy", "start"}, {"run"}, {"register"}, {"alias"}, {"_daemon"}} {
+		if checkUserInvocation(words, 0, "developer") == nil {
+			t.Errorf("allowed sudo invocation: %v", words)
+		}
+		if err := checkUserInvocation(words, 1000, "developer"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, words := range [][]string{{"trust", "remove"}, {"proxy", "stop"}} {
+		if err := checkUserInvocation(words, 0, "developer"); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

@@ -44,6 +44,9 @@ func Run(ctx context.Context, args []string) error {
 	if e != nil {
 		return e
 	}
+	if err := checkUserInvocation(w, os.Geteuid(), os.Getenv("SUDO_USER")); err != nil {
+		return err
+	}
 	c, e := config.Load(o["--config"], o["--state-dir"])
 	if e != nil {
 		return e
@@ -222,4 +225,25 @@ func waitReady(ctx context.Context, addr string) error {
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
+}
+
+// Keep explicit cleanup available for instances installed under sudo by older versions.
+func checkUserInvocation(words []string, uid int, sudoUser string) error {
+	if uid != 0 || sudoUser == "" || sudoUser == "root" {
+		return nil
+	}
+	switch words[0] {
+	case "trust":
+		if len(words) > 1 {
+			return nil
+		}
+	case "proxy":
+		if words[1] != "start" {
+			return nil
+		}
+	case "run", "alias", "register", "_daemon":
+	default:
+		return nil
+	}
+	return fmt.Errorf("run gportless as %s without sudo to use your own certificates and routes", sudoUser)
 }

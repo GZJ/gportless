@@ -67,6 +67,26 @@ func Trust(dir string, args []string) error {
 		_, e = cert.Verify(x509.VerifyOptions{KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny}})
 		return json.NewEncoder(os.Stdout).Encode(map[string]any{"initialized": true, "pem": path, "sha256": fp, "expiresAt": cert.NotAfter, "systemTrusted": e == nil, "browserStores": nssStatus(fp, cert.Raw)})
 	}
+	if err := changeTrust(op, path, fp, cert); err != nil {
+		return err
+	}
+	if op == "remove" {
+		return nil
+	}
+	if _, err := cert.Verify(x509.VerifyOptions{KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny}}); err != nil {
+		return fmt.Errorf("CA %s failed system trust verification: %w", fp, err)
+	}
+	fmt.Fprintf(os.Stderr, "System trust verified: %s\n", fp)
+	for db, status := range nssStatus(fp, cert.Raw) {
+		if status != "trusted" {
+			return fmt.Errorf("Chrome NSS trust verification failed for %s: %s", db, status)
+		}
+		fmt.Fprintln(os.Stderr, "Chrome NSS trust verified:", db)
+	}
+	return nil
+}
+
+func changeTrust(op, path, fp string, cert *x509.Certificate) error {
 	switch runtime.GOOS {
 	case "windows":
 		if op == "remove" {
@@ -83,7 +103,7 @@ func Trust(dir string, args []string) error {
 		}
 		return invoke("security", "add-trusted-cert", "-r", "trustRoot", "-k", filepath.Join(home, "Library", "Keychains", "login.keychain-db"), path)
 	case "linux":
-		return linuxTrust(op, path, fp, pem.EncodeToMemory(block))
+		return linuxTrust(op, path, fp, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw}))
 	}
 	return fmt.Errorf("unsupported platform")
 }
