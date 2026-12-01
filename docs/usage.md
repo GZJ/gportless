@@ -63,6 +63,8 @@ For a fixed mapping that survives a proxy restart, use `"lifetime":"persistent"`
 
 ## Managed process cleanup
 
+`gportless run` sets `HOST` and `PORT` for the application's listener and `GPORTLESS_URL` for its public URL. It also sets `PORTLESS_URL` to the same URL for compatibility with Portless applications. Both URL variables override values inherited from the parent process.
+
 `gportless run` launches a supervisor for each application. If the launcher exits unexpectedly, its private pipe closes and the supervisor terminates the application's process group on Linux and macOS, or its Job Object on Windows. On Unix, descendants that deliberately leave the managed process group are outside its scope. After a launcher crash, the route expires at its lease deadline.
 
 `register` and `alias` publish existing listeners. Their process lifecycle stays with the application that started them.

@@ -223,7 +223,10 @@ func attach(ctx context.Context, c config.Config, o options, w, child []string) 
 		alive <- err
 		cancel()
 	}()
-	env := append(os.Environ(), "HOST=127.0.0.1", "PORT="+strconv.Itoa(r.Port), "GPORTLESS_URL="+lease.URL)
+	env := append(os.Environ(),
+		"HOST=127.0.0.1", "PORT="+strconv.Itoa(r.Port),
+		"GPORTLESS_URL="+lease.URL, "PORTLESS_URL="+lease.URL,
+	)
 	e = runner.Run(ctx, child, env)
 	cancel()
 	if heartbeat := <-alive; heartbeat != nil && !errors.Is(heartbeat, context.Canceled) {

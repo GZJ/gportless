@@ -27,6 +27,9 @@ func TestManagedApp(t *testing.T) {
 	if stopFile == "" {
 		return
 	}
+	if got, want := os.Getenv("PORTLESS_URL"), os.Getenv("GPORTLESS_URL"); got != want {
+		t.Fatalf("PORTLESS_URL = %q, want GPORTLESS_URL %q", got, want)
+	}
 	listener, err := net.Listen("tcp4", net.JoinHostPort(os.Getenv("HOST"), os.Getenv("PORT")))
 	if err != nil {
 		t.Fatal(err)
@@ -180,6 +183,8 @@ func TestCLIWorkflows(t *testing.T) {
 				return
 			}
 			if mode == "run" {
+				t.Setenv("PORTLESS_URL", "https://old.localhost")
+				t.Setenv("GPORTLESS_URL", "https://previous.localhost")
 				self, err := os.Executable()
 				if err != nil {
 					t.Fatal(err)
