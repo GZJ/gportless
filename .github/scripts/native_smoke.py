@@ -149,6 +149,7 @@ def main():
                     subprocess.run([*cli, "trust"], check=True)
                 subprocess.run([*cli, "proxy", "start", "--https-port", str(port)], check=True)
                 try:
+                    subprocess.run([*cli, "doctor", "localhost"], check=True)
                     check(cli, state, port, backend.server_port)
                     check_interrupt(cli, backend.server_port)
                 finally:

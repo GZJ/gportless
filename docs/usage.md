@@ -31,6 +31,16 @@ The proxy creates `index.html` beside the configuration file on first startup an
 
 Run `gportless trust` to install the local development CA. Use `gportless trust status` to inspect it and `gportless trust remove` to remove trust. Linux updates the system CA store and any supported Chromium NSS databases already present. The system step requires root or sudo, and the NSS step requires `certutil`. With the HTTPS configuration above, a service registered as `api` is available at `https://api.localhost:14443`.
 
+Run both `gportless trust` and `gportless proxy start` as the account that runs your browser.
+
+| Platform | Trust and listener permissions |
+| --- | --- |
+| Linux | Only the system CA update uses sudo. Existing Chromium NSS databases are updated as your user. If port 443 is restricted, use `proxy start --https-port 14443` or grant the binary `CAP_NET_BIND_SERVICE`. Reinstalling the binary can clear that capability. |
+| macOS | Install trust in your login keychain and approve the native prompt if shown. If binding 443 fails, select an available high port. |
+| Windows | Use an ordinary terminal. Trust is installed in the current user's Trusted Root Certification Authorities store. If 443 is occupied or reserved, select another port. |
+
+Use `gportless doctor localhost` to check the running proxy. In local CA mode it reports trust status and verifies the HTTPS listener against both your development CA and system trust roots.
+
 ## HTTP registration
 
 Start the proxy and read the `controlFile` path from `gportless proxy status --json`. That file contains the local management endpoint and its bearer token. Send requests to this endpoint with `Authorization: Bearer <token>`.

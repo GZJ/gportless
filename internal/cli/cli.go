@@ -99,6 +99,9 @@ func Run(ctx context.Context, args []string) error {
 			path = "/v1/hosts/" + url.PathEscape(hostname(w[1]))
 		}
 	case "url", "doctor":
+		if w[0] == "doctor" && strings.EqualFold(strings.TrimSuffix(w[1], "."), "localhost") {
+			return diagnoseIndex(ctx, api, c)
+		}
 		var result struct{ PublicURL string }
 		_, e = api.Do(ctx, "GET", "/v1/url?hostname="+url.QueryEscape(hostname(w[1])), "", "", nil, &result)
 		if e != nil {

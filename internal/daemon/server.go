@@ -44,7 +44,7 @@ type server struct {
 func (s *server) control() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/info", func(w http.ResponseWriter, r *http.Request) {
-		control.JSON(w, 200, map[string]any{"apiVersion": "v1", "scheme": s.cfg.Proxy.Scheme, "port": s.cfg.Proxy.Port, "resident": s.resident, "controlFile": s.cfg.Control, "allowedHosts": s.cfg.Proxy.Hosts, "allowedSuffixes": s.cfg.Proxy.Suffixes})
+		control.JSON(w, 200, map[string]any{"apiVersion": "v1", "scheme": s.cfg.Proxy.Scheme, "tlsMode": s.cfg.TLS.Mode, "port": s.cfg.Proxy.Port, "resident": s.resident, "controlFile": s.cfg.Control, "allowedHosts": s.cfg.Proxy.Hosts, "allowedSuffixes": s.cfg.Proxy.Suffixes})
 	})
 	control.Routes(mux, s.cfg, s.routes)
 	mux.HandleFunc("POST /internal/pin", func(w http.ResponseWriter, r *http.Request) { s.resident = true; w.WriteHeader(204) })
