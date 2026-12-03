@@ -321,7 +321,20 @@ env = { CONTROL_PORT = "18083", USER_VALUE = "default" }
 			eventually(t, stopped)
 			start()
 			eventually(t, func() bool { return served(host) })
-			call("unregister", row.ID)
+			if out := call("url", mode, "--running"); string(bytes.TrimSpace(out)) != "http://"+host {
+				t.Fatalf("running URL: %s", out)
+			}
+			var report struct {
+				OK           bool
+				ActiveRoutes int
+			}
+			if err := json.Unmarshal(call("doctor", "--json"), &report); err != nil || !report.OK || report.ActiveRoutes != 1 {
+				t.Fatalf("diagnostics: %+v %v", report, err)
+			}
+			call("unregister", "--name", mode)
+			if out, err := cmd(ctx, "url", mode, "--running").Output(); err == nil || len(out) != 0 {
+				t.Fatalf("removed URL: %s, %v", out, err)
+			}
 			if got := call("routes", "--json"); string(bytes.TrimSpace(got)) != "[]" {
 				t.Fatalf("remaining routes: %s", got)
 			}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"github.com/GZJ/gportless/internal/config"
 	"github.com/GZJ/gportless/internal/tlslocal"
@@ -102,4 +103,64 @@ func diagnoseIndex(ctx context.Context, api *client.Client, c config.Config) err
 	}
 	fmt.Printf("proxy reachable: %s://localhost:%d\n", info.Scheme, info.Port)
 	return nil
+}
+
+func diagnoseProxy(ctx context.Context, c config.Config, asJSON bool) error {
+	report := struct {
+		OK          bool   `json:"ok"`
+		ControlFile string `json:"controlFile"`
+		URL         string `json:"url,omitempty"`
+		Active      int    `json:"activeRoutes"`
+		Pending     int    `json:"pendingRoutes"`
+		Error       string `json:"error,omitempty"`
+	}{ControlFile: c.Control}
+	check := func() error {
+		api, err := client.Open(c.Control)
+		if err != nil {
+			return err
+		}
+		if _, err = api.Do(ctx, "GET", "/v1/info", "", "", nil, &c.Proxy); err != nil {
+			return err
+		}
+		if err = c.Proxy.ValidateListener(); err != nil {
+			return err
+		}
+		report.URL = c.URL("localhost")
+		records, err := api.List(ctx)
+		if err != nil {
+			return err
+		}
+		for _, r := range records {
+			if r.Pending {
+				report.Pending++
+			} else {
+				report.Active++
+			}
+		}
+		d := &net.Dialer{Timeout: 4 * time.Second}
+		addr := net.JoinHostPort("127.0.0.1", fmt.Sprint(c.Proxy.Port))
+		var conn net.Conn
+		if c.Proxy.Scheme == "https" {
+			td := tls.Dialer{NetDialer: d, Config: &tls.Config{ServerName: "localhost", MinVersion: tls.VersionTLS12}}
+			conn, err = td.DialContext(ctx, "tcp", addr)
+		} else {
+			conn, err = d.DialContext(ctx, "tcp", addr)
+		}
+		if err != nil {
+			return err
+		}
+		return conn.Close()
+	}
+	err := check()
+	report.OK = err == nil
+	if err != nil {
+		report.Error = err.Error()
+	}
+	if asJSON {
+		return errors.Join(err, printJSON(report))
+	}
+	if err == nil {
+		fmt.Printf("Proxy reachable at %s (%d active, %d pending)\n", report.URL, report.Active, report.Pending)
+	}
+	return err
 }

@@ -17,9 +17,9 @@ Applications
 
 Routes
   routes [NAME] [--json]
-  url NAME
+  url NAME [--running]
   env KEY=NAME [KEY=NAME ...] [--json]
-  unregister ID | unregister --all
+  unregister ID | unregister --name NAME | unregister --all
 
 Proxy
   proxy start [--lan] [--foreground] [--http-port N | --https-port N]
@@ -28,7 +28,7 @@ Proxy
 
 Certificates and diagnostics
   trust [status [--json] | remove]
-  doctor HOST
+  doctor [HOST] (or doctor --json)
   version (or --version)
 
 Both run forms accept --lan, --app-port N, --ttl DURATION and --json.
@@ -44,13 +44,13 @@ func parse(args []string) ([]string, options, []string, error) {
 		switch a {
 		case "--":
 			return words, o, args[i+1:], validate(words, o, args[i+1:])
-		case "--state-dir", "--config", "--ttl", "--app-port", "--http-port", "--https-port":
+		case "--name", "--state-dir", "--config", "--ttl", "--app-port", "--http-port", "--https-port":
 			i++
 			if i == len(args) || args[i] == "" || strings.HasPrefix(args[i], "--") {
 				return nil, nil, nil, fmt.Errorf("%s needs a value", a)
 			}
 			o[a] = args[i]
-		case "--lan", "--all", "--foreground", "--open", "--persistent", "--force", "--json":
+		case "--running", "--lan", "--all", "--foreground", "--open", "--persistent", "--force", "--json":
 			o[a] = "1"
 		default:
 			if strings.HasPrefix(a, "-") {
@@ -95,12 +95,20 @@ func validate(words []string, opts options, child []string) error {
 	case "routes":
 		count, flags = min(1, len(args)), "--json"
 	case "unregister":
-		flags = "--all"
-		if opts["--all"] == "" {
+		flags = "--all --name"
+		if opts["--all"] != "" && opts["--name"] != "" {
+			return errors.New("choose --all or --name")
+		}
+		if opts["--all"] == "" && opts["--name"] == "" {
 			count = 1
 		}
-	case "url", "doctor":
-		count = 1
+	case "url":
+		count, flags = 1, "--running"
+	case "doctor":
+		count = min(len(args), 1)
+		if count == 0 {
+			flags = "--json"
+		}
 	case "env":
 		count, flags = max(1, len(args)), "--json"
 	case "proxy start":

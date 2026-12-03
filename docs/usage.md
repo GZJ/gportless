@@ -155,3 +155,7 @@ For a fixed mapping that survives a proxy restart, use `"lifetime":"persistent"`
 `gportless run` launches a supervisor for each application. If the launcher exits unexpectedly, its private pipe closes and the supervisor terminates the application's process group on Linux and macOS, or its Job Object on Windows. On Unix, descendants that deliberately leave the managed process group are outside its scope. After a launcher crash, the route expires at its lease deadline.
 
 `register` and `alias` publish existing listeners. Their process lifecycle stays with the application that started them.
+
+## Route management and diagnostics
+
+Use `gportless url NAME --running` to require an active registration. It exits with an error for a missing or pending route. `gportless unregister --name NAME` reads the registration ID and revision before removing it. A concurrent replacement requires a fresh invocation. Run `gportless doctor --json` to check control discovery, the public listener, system TLS verification for HTTPS, and active and pending route counts. An unsuccessful check returns a nonzero exit status.

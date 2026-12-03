@@ -77,6 +77,10 @@ func Run(ctx context.Context, args []string) error {
 			fmt.Fprintln(os.Stdout, err)
 		}
 		return err
+	case "doctor":
+		if len(w) == 1 {
+			return diagnoseProxy(ctx, c, o["--json"] != "")
+		}
 	case "trust":
 		return tlslocal.Trust(c.PKI, w[1:])
 	case "proxy":
@@ -114,6 +118,17 @@ func Run(ctx context.Context, args []string) error {
 		if w[0] == "doctor" && strings.EqualFold(strings.TrimSuffix(w[1], "."), "localhost") {
 			return diagnoseIndex(ctx, api, c)
 		}
+		if o["--running"] != "" {
+			r, err := api.Lookup(ctx, hostname(w[1]))
+			if err != nil {
+				return err
+			}
+			if r.Pending {
+				return fmt.Errorf("%s is still starting", r.Hostname)
+			}
+			fmt.Println(r.URL)
+			return nil
+		}
 		var result struct{ PublicURL string }
 		_, e = api.Do(ctx, "GET", "/v1/url?hostname="+url.QueryEscape(hostname(w[1])), "", "", nil, &result)
 		if e != nil {
@@ -133,11 +148,18 @@ func Run(ctx context.Context, args []string) error {
 			_, err := fmt.Printf("Registrations removed: %d\n", result.Removed)
 			return err
 		}
-		tag, e := api.Do(ctx, "GET", "/v1/routes/"+url.PathEscape(w[1]), "", "", nil, nil)
+		var r client.Record
+		path := ""
+		if name := o["--name"]; name != "" {
+			path = "/v1/hosts/" + url.PathEscape(hostname(name))
+		} else {
+			path = "/v1/routes/" + url.PathEscape(w[1])
+		}
+		tag, e := api.Do(ctx, "GET", path, "", "", nil, &r)
 		if e != nil {
 			return e
 		}
-		_, e = api.Do(ctx, "DELETE", "/v1/admin/routes/"+url.PathEscape(w[1]), "", tag, nil, nil)
+		_, e = api.Do(ctx, "DELETE", "/v1/admin/routes/"+url.PathEscape(r.ID), "", tag, nil, nil)
 		return e
 	}
 	if path == "" {
