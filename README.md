@@ -22,6 +22,8 @@ gportless run web --http-port 1355 --app-port 8080 -- python -m http.server 8080
 
 Open `http://web.localhost:1355`. Ctrl+C stops the app and releases its route. Use `python3` if that is your Python 3 command.
 
+For a recurring command, define an app in `gportless.toml` and use `gportless run web --open` to open its URL when ready. [Project configuration](docs/usage.md#project-apps)
+
 ## Start the proxy and register a service
 
 With your service already listening on port 8080, run:

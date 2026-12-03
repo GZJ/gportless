@@ -18,6 +18,9 @@ func TestInvalidInvocation(t *testing.T) {
 		"register api 8080 --persistent --ttl 60s",
 		"run api --",
 		"run api --persistent -- server",
+		"env",
+		"env FOO=web --open",
+		"register web 8080 --open",
 	} {
 		t.Run(args, func(t *testing.T) {
 			if _, _, _, err := parse(strings.Fields(args)); err == nil {

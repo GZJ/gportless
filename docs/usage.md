@@ -27,6 +27,53 @@ Absolute XDG state and data paths override the Unix defaults. An explicit `--sta
 
 The proxy creates `index.html` beside the configuration file on first startup and reads it at each subsequent startup. Existing templates are preserved across upgrades. To restore the bundled page, remove the file and restart the proxy.
 
+## Project apps
+
+Save a `gportless.toml` in your repository to share app launch commands. The following profile runs the `dev:raw` npm script in `apps/web`. The app should listen on the supplied `HOST` and `PORT`.
+
+```toml
+[apps.web]
+name = "platformx"
+cwd = "apps/web"
+command = ["npm", "run", "dev:raw"]
+```
+
+```sh
+gportless run web --open
+```
+
+The profile key selects the app. Its optional `name` selects the route and defaults to the profile key. The CLI searches from the current directory up to the nearest Git root (or the filesystem root outside Git). It uses the first project file it finds. Paths in `cwd` are relative to that file and default to its directory. The command array contains an executable followed by literal arguments.
+
+Use `gportless run NAME -- COMMAND [ARGS...]` to run an inline command from the current directory. Both forms accept the same run flags. With `--open`, gportless activates the route, then probes the app's loopback HTTP listener at `/` using the public Host header. A response below 500, including a login redirect or a 401, opens the public URL once. The probe gives up after one minute and the app keeps running. Set `BROWSER` to a browser executable or use `BROWSER=none` or `OPEN=0` to suppress opening.
+
+For apps with their own environment variable names, add mappings to the profile.
+
+```toml
+[apps.web]
+name = "hamx"
+cwd = "ui/web"
+command = ["npm", "run", "dev:raw"]
+url_env = ["VITE_HAMX_API_URL"]
+port_env = ["WEB_PORT"]
+
+[apps.web.env]
+HAMX_CONTROL_PORT = "18083"
+```
+
+`port_env` sets each variable to the actual backend port. `url_env` supplies the public URL and `env` supplies literal defaults for variables the caller has left unset. The standard `HOST`, `PORT`, `GPORTLESS_URL`, `PORTLESS_URL` and `GPORTLESS_LAN_URL` names are reserved. Use the global `--config FILE` option for proxy settings.
+
+## Export service URLs
+
+With the proxy running, resolve several service names in one call, including names you plan to register later.
+
+```sh
+gportless env WEB_URL=web API_URL=api
+# export WEB_URL='https://web.localhost'
+# export API_URL='https://api.localhost'
+```
+
+To apply these variables in a POSIX shell, use `eval "$(gportless env WEB_URL=web API_URL=api)"`. Use `gportless env WEB_URL=web API_URL=api --json` for scripts or PowerShell. If any mapping is invalid, the command exits with an error before printing any values.
+
 ## HTTPS
 
 Run `gportless trust` to install the local development CA. Use `gportless trust status` to inspect it and `gportless trust remove` to remove trust. Linux updates the system CA store and any supported Chromium NSS databases already present. The system step requires root or sudo, and the NSS step requires `certutil`. With the HTTPS configuration above, a service registered as `api` is available at `https://api.localhost:14443`.

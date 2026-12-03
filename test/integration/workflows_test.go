@@ -16,10 +16,22 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
 )
+
+// A test subprocess stands in for the system browser without opening a GUI in CI.
+func TestMain(m *testing.M) {
+	if path := os.Getenv("GPORTLESS_TEST_OPEN_FILE"); path != "" && len(os.Args) == 2 && strings.HasPrefix(os.Args[1], "http://") {
+		if err := os.WriteFile(path, []byte(os.Args[1]), 0600); err != nil {
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
 
 // The test executable doubles as an app that binds the port assigned by run.
 func TestManagedApp(t *testing.T) {
@@ -32,6 +44,15 @@ func TestManagedApp(t *testing.T) {
 	}
 	if value := os.Getenv("GPORTLESS_LAN_URL"); value != "" {
 		t.Fatalf("private application inherited LAN URL %q", value)
+	}
+	if os.Getenv("GPORTLESS_TEST_OPEN_FILE") != "" {
+		if _, err := os.Stat("cwd-marker"); err != nil {
+			t.Fatal(err)
+		}
+		if os.Getenv("APP_PORT") != os.Getenv("PORT") || os.Getenv("FRONTEND_URL") != os.Getenv("GPORTLESS_URL") ||
+			os.Getenv("CONTROL_PORT") != "18083" || os.Getenv("USER_VALUE") != "inherited" {
+			t.Fatal("incorrect project environment")
+		}
 	}
 	listener, err := net.Listen("tcp4", net.JoinHostPort(os.Getenv("HOST"), os.Getenv("PORT")))
 	if err != nil {
@@ -99,7 +120,7 @@ func TestCLIWorkflows(t *testing.T) {
 		t.Fatalf("build: %s: %v", output, err)
 	}
 
-	for _, mode := range []string{"run", "crash", "resident"} {
+	for _, mode := range []string{"run", "project", "crash", "resident"} {
 		t.Run(mode, func(t *testing.T) {
 			state := t.TempDir()
 			cfg := filepath.Join(state, "config.toml")
@@ -185,7 +206,7 @@ func TestCLIWorkflows(t *testing.T) {
 				})
 				return
 			}
-			if mode == "run" {
+			if mode == "run" || mode == "project" {
 				t.Setenv("PORTLESS_URL", "https://old.localhost")
 				t.Setenv("GPORTLESS_LAN_URL", "https://old.local")
 				t.Setenv("GPORTLESS_URL", "https://previous.localhost")
@@ -195,6 +216,44 @@ func TestCLIWorkflows(t *testing.T) {
 				}
 				stopFile := filepath.Join(state, "stop")
 				child := cmd(ctx, "run", mode, "--http-port", port, "--", self, "-test.run=^TestManagedApp$")
+				openFile := filepath.Join(state, "opened")
+				if mode == "project" {
+					root := t.TempDir()
+					dir := filepath.Join(root, "ui")
+					if err := os.Mkdir(dir, 0700); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(filepath.Join(dir, "cwd-marker"), nil, 0600); err != nil {
+						t.Fatal(err)
+					}
+					profile := fmt.Sprintf(`[apps.web]
+name = "project"
+cwd = "ui"
+command = [%q, "-test.run=^TestManagedApp$"]
+port_env = ["APP_PORT"]
+url_env = ["FRONTEND_URL"]
+env = { CONTROL_PORT = "18083", USER_VALUE = "default" }
+`, self)
+					if err := os.WriteFile(filepath.Join(root, "gportless.toml"), []byte(profile), 0600); err != nil {
+						t.Fatal(err)
+					}
+					// Start in a sibling directory to exercise discovery and the app's own cwd.
+					child = cmd(ctx, "run", "web", "--open", "--http-port", port)
+					child.Dir = filepath.Join(root, "scripts")
+					if err := os.Mkdir(child.Dir, 0700); err != nil {
+						t.Fatal(err)
+					}
+					t.Setenv("USER_VALUE", "inherited")
+					t.Setenv("APP_PORT", "1")
+					t.Setenv("BROWSER", self)
+					t.Setenv("OPEN", "1")
+					t.Setenv("GPORTLESS_TEST_OPEN_FILE", openFile)
+				} else {
+					child.Dir = t.TempDir()
+					if err := os.WriteFile(filepath.Join(child.Dir, "gportless.toml"), []byte("invalid ["), 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
 				child.Env = append(os.Environ(), "GPORTLESS_TEST_STOP_FILE="+stopFile)
 				var log bytes.Buffer
 				child.Stdout, child.Stderr = &log, &log
@@ -221,6 +280,12 @@ func TestCLIWorkflows(t *testing.T) {
 					}
 				}()
 				eventually(t, func() bool { return served("http://" + host) })
+				if mode == "project" {
+					eventually(t, func() bool {
+						url, _ := os.ReadFile(openFile)
+						return string(url) == "http://"+host
+					})
+				}
 				return
 			}
 
@@ -229,6 +294,20 @@ func TestCLIWorkflows(t *testing.T) {
 			appPort := strconv.Itoa(backend.Listener.Addr().(*net.TCPAddr).Port)
 			start := func() { call("proxy", "start", "--http-port", port) }
 			start()
+			wantURL := "http://api.localhost:" + port
+			if out := call("env", "API_URL=api", "WEB_URL=web"); string(out) != "export API_URL='"+wantURL+"'\nexport WEB_URL='http://web.localhost:"+port+"'\n" {
+				t.Fatalf("shell exports: %s", out)
+			}
+			var urls map[string]string
+			if err := json.Unmarshal(call("env", "API_URL=api", "--json"), &urls); err != nil || urls["API_URL"] != wantURL {
+				t.Fatalf("JSON exports: %v, %v", urls, err)
+			}
+			for _, invalid := range []string{"WEB_URL=x.invalid", "api_url=web", "BAD-KEY=abc"} {
+				out, err := cmd(ctx, "env", "API_URL=api", invalid).Output()
+				if err == nil || len(out) != 0 {
+					t.Fatalf("invalid batch %q: stdout %q, error %v", invalid, out, err)
+				}
+			}
 			if out, err := cmd(ctx, "register", mode, appPort, "--lan").CombinedOutput(); err == nil || !bytes.Contains(out, []byte("running proxy is local-only")) {
 				t.Fatalf("request to share on a private proxy: %v, %s", err, out)
 			}

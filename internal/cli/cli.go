@@ -8,7 +8,6 @@ import (
 	"net"
 	"net/url"
 	"os"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +15,7 @@ import (
 	"github.com/GZJ/gportless/client"
 	"github.com/GZJ/gportless/internal/config"
 	"github.com/GZJ/gportless/internal/daemon"
+	"github.com/GZJ/gportless/internal/project"
 	"github.com/GZJ/gportless/internal/runner"
 	"github.com/GZJ/gportless/internal/tlslocal"
 )
@@ -89,6 +89,8 @@ func Run(ctx context.Context, args []string) error {
 		}
 	case "run", "alias", "register":
 		return attach(ctx, c, o, w, child)
+	case "env":
+		return exportURLs(ctx, c.Control, w[1:], o["--json"] != "", os.Stdout)
 	}
 	api, e := client.Open(c.Control)
 	if e != nil {
@@ -151,8 +153,15 @@ func Run(ctx context.Context, args []string) error {
 
 func attach(ctx context.Context, c config.Config, o options, w, child []string) error {
 	run := w[0] == "run"
-	r := client.Route{Hostname: hostname(w[1]), LAN: o["--lan"] != ""}
+	app := project.App{Name: w[1], Command: child}
 	var e error
+	if run && child == nil {
+		app, e = project.Load(".", w[1])
+		if e != nil {
+			return e
+		}
+	}
+	r := client.Route{Hostname: hostname(app.Name), LAN: o["--lan"] != ""}
 	if run {
 		if raw := o["--app-port"]; raw != "" {
 			r.Port, e = port(raw)
@@ -213,56 +222,7 @@ func attach(ctx context.Context, c config.Config, o options, w, child []string) 
 	if !run {
 		return lease.KeepAlive(ctx)
 	}
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	alive := make(chan error, 1)
-	go func() {
-		addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(r.Port))
-		readyCtx, done := context.WithTimeout(ctx, time.Duration(lease.TTL)*time.Second*2/3)
-		err := waitReady(readyCtx, addr)
-		done()
-		if err == nil {
-			err = lease.Activate(ctx)
-		}
-		if err == nil {
-			err = lease.KeepAlive(ctx)
-		}
-		alive <- err
-		cancel()
-	}()
-	env := slices.DeleteFunc(os.Environ(), func(item string) bool {
-		key, _, _ := strings.Cut(item, "=")
-		return strings.EqualFold(key, "GPORTLESS_LAN_URL")
-	})
-	env = append(env,
-		"HOST=127.0.0.1", "PORT="+strconv.Itoa(r.Port),
-		"GPORTLESS_URL="+lease.URL, "PORTLESS_URL="+lease.URL,
-	)
-	if lease.LANURL != "" {
-		env = append(env, "GPORTLESS_LAN_URL="+lease.LANURL)
-	}
-	e = runner.Run(ctx, child, env)
-	cancel()
-	if heartbeat := <-alive; heartbeat != nil && !errors.Is(heartbeat, context.Canceled) {
-		return heartbeat
-	}
-	return e
-}
-
-func waitReady(ctx context.Context, addr string) error {
-	d := net.Dialer{Timeout: 200 * time.Millisecond}
-	for {
-		conn, e := d.DialContext(ctx, "tcp", addr)
-		if e == nil {
-			conn.Close()
-			return nil
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(100 * time.Millisecond):
-		}
-	}
+	return runApp(ctx, app, lease, o["--open"] != "")
 }
 
 // Keep explicit cleanup available for instances installed under sudo by older versions.

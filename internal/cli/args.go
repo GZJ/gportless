@@ -10,13 +10,15 @@ import (
 const usage = `Usage: gportless [--config FILE] [--state-dir DIR] COMMAND
 
 Applications
-  run NAME [--lan] [--app-port N] [--ttl 60s] [--json] -- COMMAND [ARGS...]
+  run APP [--open]                           Run an app from gportless.toml
+  run NAME [--open] -- COMMAND [ARGS...]     Run an inline command
   register NAME PORT [--lan] [--ttl 60s | --persistent] [--json]
   alias NAME PORT [--lan] [--json]
 
 Routes
   routes [NAME] [--json]
   url NAME
+  env KEY=NAME [KEY=NAME ...] [--json]
   unregister ID | unregister --all
 
 Proxy
@@ -29,6 +31,7 @@ Certificates and diagnostics
   doctor HOST
   version (or --version)
 
+Both run forms accept --lan, --app-port N, --ttl DURATION and --json.
 run, register and alias also accept --http-port or --https-port.`
 
 type options map[string]string
@@ -47,7 +50,7 @@ func parse(args []string) ([]string, options, []string, error) {
 				return nil, nil, nil, fmt.Errorf("%s needs a value", a)
 			}
 			o[a] = args[i]
-		case "--lan", "--all", "--foreground", "--persistent", "--force", "--json":
+		case "--lan", "--all", "--foreground", "--open", "--persistent", "--force", "--json":
 			o[a] = "1"
 		default:
 			if strings.HasPrefix(a, "-") {
@@ -73,8 +76,8 @@ func validate(words []string, opts options, child []string) error {
 		command += " " + args[0]
 		args = args[1:]
 	}
-	if command == "run" && len(child) == 0 {
-		return errors.New("run requires -- COMMAND [ARGS...]")
+	if command == "run" && child != nil && len(child) == 0 {
+		return errors.New("expected a command after --")
 	}
 	if command != "run" && child != nil {
 		return fmt.Errorf("%s does not accept a child command", command)
@@ -84,7 +87,7 @@ func validate(words []string, opts options, child []string) error {
 	var flags string
 	switch command {
 	case "run":
-		count, flags = 1, "--lan --app-port --http-port --https-port --ttl --json"
+		count, flags = 1, "--open --lan --app-port --http-port --https-port --ttl --json"
 	case "register":
 		count, flags = 2, "--lan --persistent --http-port --https-port --ttl --json"
 	case "alias":
@@ -98,6 +101,8 @@ func validate(words []string, opts options, child []string) error {
 		}
 	case "url", "doctor":
 		count = 1
+	case "env":
+		count, flags = max(1, len(args)), "--json"
 	case "proxy start":
 		flags = "--lan --foreground --http-port --https-port"
 	case "proxy status", "trust status":

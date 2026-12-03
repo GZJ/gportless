@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-func Run(ctx context.Context, args, env []string) error {
+func Run(ctx context.Context, args, env []string, dir string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -34,6 +34,7 @@ func Run(ctx context.Context, args, env []string) error {
 	cmd.Args = append(cmd.Args, args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	cmd.Env = env
+	cmd.Dir = dir
 	if err := cmd.Start(); err != nil {
 		return err
 	}

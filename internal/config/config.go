@@ -14,15 +14,24 @@ import (
 	"github.com/BurntSushi/toml"
 )
 
+type Proxy struct {
+	Scheme   string   `json:"scheme"`
+	Port     int      `json:"port"`
+	Suffixes []string `toml:"allowed_suffixes" json:"allowedSuffixes"`
+	Hosts    []string `toml:"allowed_hosts" json:"allowedHosts"`
+}
+
+func (p Proxy) ValidateListener() error {
+	if (p.Scheme != "http" && p.Scheme != "https") || p.Port < 1 || p.Port > 65535 {
+		return fmt.Errorf("invalid proxy configuration")
+	}
+	return nil
+}
+
 type Config struct {
 	LAN   LAN
-	Proxy struct {
-		Scheme   string
-		Port     int
-		Suffixes []string `toml:"allowed_suffixes"`
-		Hosts    []string `toml:"allowed_hosts"`
-	}
-	TLS struct {
+	Proxy Proxy
+	TLS   struct {
 		Mode string
 		Cert string
 		Key  string
@@ -82,8 +91,8 @@ func Load(file, state string) (c Config, err error) {
 	if len(md.Undecoded()) > 0 {
 		return c, fmt.Errorf("unknown config fields: %v", md.Undecoded())
 	}
-	if (c.Proxy.Scheme != "http" && c.Proxy.Scheme != "https") || c.Proxy.Port < 1 || c.Proxy.Port > 65535 {
-		return c, fmt.Errorf("invalid proxy configuration")
+	if err := c.Proxy.ValidateListener(); err != nil {
+		return c, err
 	}
 	if err := c.LAN.validate(); err != nil {
 		return c, err
