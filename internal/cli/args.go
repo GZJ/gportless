@@ -25,6 +25,7 @@ Proxy
   proxy start [--lan] [--foreground] [--http-port N | --https-port N]
   proxy status [--json]
   proxy stop [--force]
+  service install | status | uninstall
 
 Certificates and diagnostics
   trust [status [--json] | remove]
@@ -69,9 +70,9 @@ func validate(words []string, opts options, child []string) error {
 	}
 	command := words[0]
 	args := words[1:]
-	if command == "proxy" || command == "trust" && len(args) > 0 {
+	if command == "proxy" || command == "service" || command == "trust" && len(args) > 0 {
 		if len(args) == 0 {
-			return errors.New("proxy requires start, status or stop")
+			return fmt.Errorf("%s needs a subcommand (see gportless --help)", command)
 		}
 		command += " " + args[0]
 		args = args[1:]
@@ -117,7 +118,7 @@ func validate(words []string, opts options, child []string) error {
 		flags = "--json"
 	case "proxy stop":
 		flags = "--force"
-	case "trust", "trust remove":
+	case "service install", "service status", "service uninstall", "trust", "trust remove":
 	case "_daemon":
 		flags = "--lan --http-port --https-port"
 		if len(args) == 1 && args[0] == "resident" {

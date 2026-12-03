@@ -17,6 +17,7 @@ import (
 	"github.com/GZJ/gportless/internal/daemon"
 	"github.com/GZJ/gportless/internal/project"
 	"github.com/GZJ/gportless/internal/runner"
+	"github.com/GZJ/gportless/internal/service"
 	"github.com/GZJ/gportless/internal/tlslocal"
 )
 
@@ -77,6 +78,12 @@ func Run(ctx context.Context, args []string) error {
 			fmt.Fprintln(os.Stdout, err)
 		}
 		return err
+	case "service":
+		stateDir := o["--state-dir"]
+		if stateDir == "" {
+			stateDir = os.Getenv("GPORTLESS_STATE_DIR")
+		}
+		return service.Configure(w[1], o["--config"], stateDir)
 	case "doctor":
 		if len(w) == 1 {
 			return diagnoseProxy(ctx, c, o["--json"] != "")
@@ -261,7 +268,7 @@ func checkUserInvocation(words []string, uid int, sudoUser string) error {
 		if words[1] != "start" {
 			return nil
 		}
-	case "run", "alias", "register", "_daemon":
+	case "service", "run", "alias", "register", "_daemon":
 	default:
 		return nil
 	}

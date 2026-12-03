@@ -159,3 +159,7 @@ For a fixed mapping that survives a proxy restart, use `"lifetime":"persistent"`
 ## Route management and diagnostics
 
 Use `gportless url NAME --running` to require an active registration. It exits with an error for a missing or pending route. `gportless unregister --name NAME` reads the registration ID and revision before removing it. A concurrent replacement requires a fresh invocation. Run `gportless doctor --json` to check control discovery, the public listener, system TLS verification for HTTPS, and active and pending route counts. An unsuccessful check returns a nonzero exit status.
+
+## Start at login
+
+Run `gportless service install` as your usual user to start a resident proxy at the next login. Configure the listener in your global configuration file first. Explicit `--config` and `--state-dir` paths are recorded as absolute paths. Linux uses a systemd user unit, macOS uses a LaunchAgent and Windows uses the current user's Run key. Use `gportless service status` to inspect the entry or `gportless service uninstall` to remove it. Use `proxy start` or `proxy stop` for the current session. Reinstall the entry if you move the binary.
