@@ -86,6 +86,8 @@ func Run(ctx context.Context, args []string) error {
 			fmt.Fprintln(os.Stdout, err)
 		}
 		return err
+	case "hosts":
+		return syncHosts(ctx, c, w[1], o)
 	case "service":
 		stateDir := o["--state-dir"]
 		if stateDir == "" {

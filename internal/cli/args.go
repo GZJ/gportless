@@ -26,6 +26,7 @@ Proxy
   proxy status [--json]
   proxy stop [--force]
   service install | status | uninstall
+  hosts sync | clear [--dry-run] [--file PATH]
 
 Certificates and diagnostics
   trust [status [--json] | remove | device]
@@ -33,7 +34,8 @@ Certificates and diagnostics
   version (or --version)
 
 Both run forms accept --stable-port, --port-range MIN-MAX, --lan, --app-port N, --ttl DURATION and --json.
-run, register and alias also accept --http-port or --https-port.`
+run, register and alias also accept --alias NAME (repeatable), --wildcard,
+--upstream-https [--upstream-name HOST] and --http-port or --https-port.`
 
 type options map[string]string
 
@@ -45,7 +47,7 @@ func parse(args []string) ([]string, options, []string, error) {
 		switch a {
 		case "--":
 			return words, o, args[i+1:], validate(words, o, args[i+1:])
-		case "--alias", "--redirect-http-port", "--upstream-name", "--port-range", "--name", "--state-dir", "--config", "--ttl", "--app-port", "--http-port", "--https-port":
+		case "--file", "--alias", "--redirect-http-port", "--upstream-name", "--port-range", "--name", "--state-dir", "--config", "--ttl", "--app-port", "--http-port", "--https-port":
 			i++
 			if i == len(args) || args[i] == "" || strings.HasPrefix(args[i], "--") {
 				return nil, nil, nil, fmt.Errorf("%s needs a value", a)
@@ -55,7 +57,7 @@ func parse(args []string) ([]string, options, []string, error) {
 			} else {
 				o[a] = args[i]
 			}
-		case "--wildcard", "--upstream-https", "--stable-port", "--running", "--lan", "--all", "--foreground", "--open", "--persistent", "--force", "--json":
+		case "--dry-run", "--wildcard", "--upstream-https", "--stable-port", "--running", "--lan", "--all", "--foreground", "--open", "--persistent", "--force", "--json":
 			o[a] = "1"
 		default:
 			if strings.HasPrefix(a, "-") {
@@ -74,7 +76,7 @@ func validate(words []string, opts options, child []string) error {
 	}
 	command := words[0]
 	args := words[1:]
-	if command == "proxy" || command == "service" || command == "trust" && len(args) > 0 {
+	if command == "proxy" || command == "service" || command == "hosts" || command == "trust" && len(args) > 0 {
 		if len(args) == 0 {
 			return fmt.Errorf("%s needs a subcommand (see gportless --help)", command)
 		}
@@ -122,6 +124,8 @@ func validate(words []string, opts options, child []string) error {
 		flags = "--json"
 	case "proxy stop":
 		flags = "--force"
+	case "hosts sync", "hosts clear":
+		flags = "--file --dry-run"
 	case "service install", "service status", "service uninstall", "trust", "trust remove", "trust device":
 	case "_daemon":
 		flags = "--redirect-http-port --lan --http-port --https-port"

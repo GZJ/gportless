@@ -194,3 +194,9 @@ Use `gportless proxy start --redirect-http-port 80` with the HTTPS listener, or 
 `gportless register web 8080 --alias admin --wildcard --persistent` registers `web.localhost`, `admin.localhost`, and one subdomain label under either name (for example, `tenant.web.localhost`). Repeat `--alias NAME` to add more names. The API equivalents are `"aliases":["admin.localhost"]` and `"wildcard":true`. All names share one registration, lease and backend. Exact routes take precedence. Removing a declared name removes its entire registration. Implicit wildcard matches cannot be used for removal.
 
 With LAN sharing, exact localhost names receive corresponding LAN names. Wildcards on LAN require wildcard router DNS; mDNS publishes individual names. Custom HTTPS certificates must cover the names used.
+
+## Synchronize the hosts file
+
+Run `gportless hosts sync --dry-run` to check for changes, then `gportless hosts sync` to write the exact names of active local routes. Repeat after registration changes. `gportless hosts clear` removes the managed section and also works while the proxy is stopped. Use `--file PATH` to target an existing alternate hosts file. A conflicting user-managed address or an incomplete marker aborts the update. Wildcard DNS and LAN names are managed separately.
+
+System hosts files typically require administrator access. On Unix, run `gportless proxy status` as the proxy owner, then use `sudo /absolute/path/to/gportless --state-dir /directory/containing/control.json hosts sync`. On Windows use an elevated terminal for the same account. The proxy itself runs as the usual user.
