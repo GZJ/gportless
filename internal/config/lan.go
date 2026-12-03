@@ -14,7 +14,7 @@ type LAN struct {
 }
 
 func (l *LAN) validate() error {
-	domain, err := normalizeName(l.Domain)
+	domain, err := NormalizeName(l.Domain)
 	if err != nil || domain == "localhost" || strings.HasSuffix(domain, ".localhost") || strings.HasSuffix(domain, ".local") {
 		return fmt.Errorf("invalid LAN domain %q (use local for mDNS)", l.Domain)
 	}
@@ -38,7 +38,7 @@ func (l LAN) LocalName(host string) (string, bool) {
 }
 
 func replaceSuffix(host, from, to string) (string, bool) {
-	name, err := normalizeName(host)
+	name, err := NormalizeName(host)
 	prefix, ok := strings.CutSuffix(name, "."+from)
 	if err != nil || !ok {
 		return "", false

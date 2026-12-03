@@ -45,13 +45,13 @@ func parse(args []string) ([]string, options, []string, error) {
 		switch a {
 		case "--":
 			return words, o, args[i+1:], validate(words, o, args[i+1:])
-		case "--port-range", "--name", "--state-dir", "--config", "--ttl", "--app-port", "--http-port", "--https-port":
+		case "--upstream-name", "--port-range", "--name", "--state-dir", "--config", "--ttl", "--app-port", "--http-port", "--https-port":
 			i++
 			if i == len(args) || args[i] == "" || strings.HasPrefix(args[i], "--") {
 				return nil, nil, nil, fmt.Errorf("%s needs a value", a)
 			}
 			o[a] = args[i]
-		case "--stable-port", "--running", "--lan", "--all", "--foreground", "--open", "--persistent", "--force", "--json":
+		case "--upstream-https", "--stable-port", "--running", "--lan", "--all", "--foreground", "--open", "--persistent", "--force", "--json":
 			o[a] = "1"
 		default:
 			if strings.HasPrefix(a, "-") {
@@ -88,11 +88,11 @@ func validate(words []string, opts options, child []string) error {
 	var flags string
 	switch command {
 	case "run":
-		count, flags = 1, "--stable-port --port-range --open --lan --app-port --http-port --https-port --ttl --json"
+		count, flags = 1, "--upstream-https --upstream-name --stable-port --port-range --open --lan --app-port --http-port --https-port --ttl --json"
 	case "register":
-		count, flags = 2, "--lan --persistent --http-port --https-port --ttl --json"
+		count, flags = 2, "--upstream-https --upstream-name --lan --persistent --http-port --https-port --ttl --json"
 	case "alias":
-		count, flags = 2, "--lan --http-port --https-port --json"
+		count, flags = 2, "--upstream-https --upstream-name --lan --http-port --https-port --json"
 	case "routes":
 		count, flags = min(1, len(args)), "--json"
 	case "unregister":
@@ -135,6 +135,9 @@ func validate(words []string, opts options, child []string) error {
 		if flag != "--config" && flag != "--state-dir" && !slices.Contains(allowed, flag) {
 			return fmt.Errorf("%s does not accept %s", command, flag)
 		}
+	}
+	if opts["--upstream-name"] != "" && opts["--upstream-https"] == "" {
+		return errors.New("--upstream-name requires --upstream-https")
 	}
 	if opts["--http-port"] != "" && opts["--https-port"] != "" {
 		return errors.New("choose one listener")

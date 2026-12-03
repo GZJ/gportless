@@ -29,6 +29,9 @@ func (p Proxy) ValidateListener() error {
 }
 
 type Config struct {
+	Upstream struct {
+		CAFile string `toml:"ca_file"`
+	}
 	Ports Ports
 	LAN   LAN
 	Proxy Proxy
@@ -92,6 +95,9 @@ func Load(file, state string) (c Config, err error) {
 	if len(md.Undecoded()) > 0 {
 		return c, fmt.Errorf("unknown config fields: %v", md.Undecoded())
 	}
+	if c.Upstream.CAFile != "" && !filepath.IsAbs(c.Upstream.CAFile) {
+		c.Upstream.CAFile = filepath.Join(filepath.Dir(c.File), c.Upstream.CAFile)
+	}
 	if err := c.Proxy.ValidateListener(); err != nil {
 		return c, err
 	}
@@ -103,7 +109,7 @@ func Load(file, state string) (c Config, err error) {
 	}
 	for _, rules := range [][]string{c.Proxy.Hosts, c.Proxy.Suffixes} {
 		for i, raw := range rules {
-			name, err := normalizeName(raw)
+			name, err := NormalizeName(raw)
 			if err != nil {
 				return c, fmt.Errorf("invalid configured domain %q: %w", raw, err)
 			}
@@ -115,7 +121,7 @@ func Load(file, state string) (c Config, err error) {
 
 var label = regexp.MustCompile("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 
-func normalizeName(raw string) (string, error) {
+func NormalizeName(raw string) (string, error) {
 	n := strings.ToLower(strings.TrimSuffix(raw, "."))
 	if len(n) > 253 || net.ParseIP(n) != nil {
 		return "", fmt.Errorf("invalid hostname")
@@ -129,7 +135,7 @@ func normalizeName(raw string) (string, error) {
 }
 
 func (c Config) Name(raw string) (string, error) {
-	n, err := normalizeName(raw)
+	n, err := NormalizeName(raw)
 	if err != nil || !strings.Contains(n, ".") {
 		return "", fmt.Errorf("invalid hostname")
 	}

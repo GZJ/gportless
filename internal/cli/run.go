@@ -17,7 +17,7 @@ import (
 	"github.com/GZJ/gportless/internal/runner"
 )
 
-func runApp(ctx context.Context, app project.App, lease *client.Lease, open bool) error {
+func runApp(ctx context.Context, app project.App, lease *client.Lease, open bool, caFile string) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	port := strconv.Itoa(lease.Upstream.Port)
@@ -33,7 +33,7 @@ func runApp(ctx context.Context, app project.App, lease *client.Lease, open bool
 		if err == nil {
 			if open {
 				go func() {
-					if err := browser.OpenWhenReady(ctx, addr, lease.URL); err != nil && ctx.Err() == nil {
+					if err := browser.OpenWhenReady(ctx, lease.Upstream, lease.URL, caFile); err != nil && ctx.Err() == nil {
 						fmt.Fprintf(os.Stderr, "Open %s in your browser: %v\n", lease.URL, err)
 					}
 				}()

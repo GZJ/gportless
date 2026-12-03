@@ -8,17 +8,21 @@ type Endpoint struct {
 	Version  string `json:"apiVersion"`
 }
 type Route struct {
-	LAN      bool   `json:"lan,omitempty"`
-	Hostname string `json:"hostname"`
-	Port     int    `json:"port"`
-	Host     string `json:"host,omitempty"`
-	Lifetime string `json:"lifetime,omitempty"`
-	TTL      int    `json:"ttlSeconds,omitempty"`
-	Project  string `json:"project,omitempty"`
+	Scheme     string `json:"upstreamScheme,omitempty"`
+	ServerName string `json:"serverName,omitempty"`
+	LAN        bool   `json:"lan,omitempty"`
+	Hostname   string `json:"hostname"`
+	Port       int    `json:"port"`
+	Host       string `json:"host,omitempty"`
+	Lifetime   string `json:"lifetime,omitempty"`
+	TTL        int    `json:"ttlSeconds,omitempty"`
+	Project    string `json:"project,omitempty"`
 }
 type Target struct {
-	Host string `json:"host"`
-	Port int    `json:"port"`
+	Scheme     string `json:"scheme,omitempty"`
+	ServerName string `json:"serverName,omitempty"`
+	Host       string `json:"host"`
+	Port       int    `json:"port"`
 }
 type Record struct {
 	LAN      bool       `json:"lan,omitempty"`

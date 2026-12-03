@@ -89,6 +89,17 @@ type snapshot struct {
 }
 
 func (s *Store) validTarget(t protocol.Target) bool {
+	if t.Scheme != "" && t.Scheme != "https" {
+		return false
+	}
+	if t.ServerName != "" {
+		if t.Scheme != "https" {
+			return false
+		}
+		if _, err := config.NormalizeName(t.ServerName); err != nil {
+			return false
+		}
+	}
 	return (t.Host == "127.0.0.1" || t.Host == "::1") && t.Port > 0 && t.Port <= 65535 && t.Port != s.cfg.Proxy.Port && t.Port != s.ControlPort
 }
 
@@ -212,7 +223,10 @@ func (s *Store) Create(in protocol.Route, key string, pending bool) (r protocol.
 	if in.Lifetime == "lease" && in.TTL == 0 {
 		in.TTL = 60
 	}
-	target := protocol.Target{Host: in.Host, Port: in.Port}
+	if in.Scheme == "http" {
+		in.Scheme = ""
+	}
+	target := protocol.Target{Host: in.Host, Port: in.Port, Scheme: in.Scheme, ServerName: in.ServerName}
 	if pending && in.Lifetime != "lease" || !s.validTarget(target) || !(in.Lifetime == "persistent" && in.TTL == 0 || in.Lifetime == "lease" && in.TTL >= 15 && in.TTL <= 600) {
 		return r, false, Failure{400, "invalid_route"}
 	}
@@ -231,7 +245,7 @@ func (s *Store) Create(in protocol.Route, key string, pending bool) (r protocol.
 		return r, false, Failure{409, "lan_disabled"}
 	}
 	for _, v := range s.entries {
-		if v.Record.Upstream == target && (pending || v.Record.Pending) {
+		if v.Record.Upstream.Host == target.Host && v.Record.Upstream.Port == target.Port && (pending || v.Record.Pending) {
 			return r, false, Failure{409, "port_in_use"}
 		}
 		if v.Digest == d {
@@ -311,7 +325,7 @@ func (s *Store) Change(id, key, tag, action string, port int) (protocol.Record, 
 			return r, Failure{400, "invalid_port"}
 		}
 		for otherID, other := range s.entries {
-			if otherID != id && other.Record.Upstream == r.Upstream && (r.Pending || other.Record.Pending) {
+			if otherID != id && other.Record.Upstream.Host == r.Upstream.Host && other.Record.Upstream.Port == r.Upstream.Port && (r.Pending || other.Record.Pending) {
 				return r, Failure{409, "port_in_use"}
 			}
 		}

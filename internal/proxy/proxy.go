@@ -1,12 +1,12 @@
 package proxy
 
 import (
+	"github.com/GZJ/gportless/internal/upstream"
 	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/netip"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/GZJ/gportless/internal/config"
@@ -71,8 +71,7 @@ func LANHandler(routes *registry.Store, transport http.RoundTripper, subnet neti
 
 func forward(w http.ResponseWriter, r *http.Request, target protocol.Target, transport http.RoundTripper) {
 	p := httputil.ReverseProxy{Transport: transport, Rewrite: func(req *httputil.ProxyRequest) {
-		req.Out.URL.Scheme = "http"
-		req.Out.URL.Host = net.JoinHostPort(target.Host, strconv.Itoa(target.Port))
+		req.Out = upstream.Direct(req.Out, target)
 		req.Out.Host = req.In.Host
 		req.SetXForwarded()
 	}}

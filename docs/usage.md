@@ -178,3 +178,9 @@ strategy = "stable"
 min = 4200
 max = 4299
 ```
+
+## HTTPS backends
+
+Use `gportless register api 8443 --upstream-https --upstream-name api.internal.test` to verify the backend certificate against a DNS name while connecting to loopback. These flags also work with `run` and `alias`. Without a name, the certificate must cover the loopback IP. Upstream TLS is independent of the proxy's public HTTP or HTTPS listener. In the registration API use `"upstreamScheme":"https"` and optional `"serverName":"api.internal.test"`. The public Host header is preserved.
+
+System roots are used by default. To trust a private backend CA, configure `ca_file = "backend-ca.pem"` in the global `[upstream]` table and restart the proxy. Relative paths resolve beside the configuration file.

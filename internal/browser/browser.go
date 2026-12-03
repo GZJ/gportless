@@ -3,6 +3,8 @@ package browser
 
 import (
 	"context"
+	"github.com/GZJ/gportless/internal/protocol"
+	"github.com/GZJ/gportless/internal/upstream"
 	"net/http"
 	"net/url"
 	"os"
@@ -11,7 +13,7 @@ import (
 	"time"
 )
 
-func OpenWhenReady(ctx context.Context, addr, publicURL string) error {
+func OpenWhenReady(ctx context.Context, target protocol.Target, publicURL, caFile string) error {
 	opener := os.Getenv("BROWSER")
 	if opener == "none" || os.Getenv("OPEN") == "0" {
 		return nil
@@ -22,7 +24,12 @@ func OpenWhenReady(ctx context.Context, addr, publicURL string) error {
 	}
 	ready, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	if err := waitHTTP(ready, addr, u.Host); err != nil {
+	tr, err := upstream.New(caFile)
+	if err != nil {
+		return err
+	}
+	defer tr.CloseIdleConnections()
+	if err := waitHTTP(ready, target, u.Host, tr); err != nil {
 		return err
 	}
 	args := []string{publicURL}
@@ -44,16 +51,17 @@ func OpenWhenReady(ctx context.Context, addr, publicURL string) error {
 	return exec.Command(opener, args...).Run()
 }
 
-func waitHTTP(ctx context.Context, addr, host string) error {
+func waitHTTP(ctx context.Context, target protocol.Target, host string, tr http.RoundTripper) error {
 	client := &http.Client{
-		Transport:     &http.Transport{DisableKeepAlives: true},
+		Transport:     tr,
 		Timeout:       time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+"/", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://localhost/", nil)
 	if err != nil {
 		return err
 	}
+	req = upstream.Direct(req, target)
 	req.Host = host
 	for {
 		resp, err := client.Do(req)

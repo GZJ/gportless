@@ -20,6 +20,7 @@ import (
 	"github.com/GZJ/gportless/internal/protocol"
 	"github.com/GZJ/gportless/internal/registry"
 	"github.com/GZJ/gportless/internal/state"
+	"github.com/GZJ/gportless/internal/upstream"
 
 	"github.com/gofrs/flock"
 )
@@ -118,8 +119,10 @@ func Serve(parent context.Context, c config.Config, resident bool) error {
 	}
 	s := &server{cfg: c, routes: routes, addr: ctl.Addr().String(), resident: resident, last: time.Now(), cancel: cancel}
 	s.ep = protocol.Endpoint{Endpoint: "http://" + s.addr, Token: rand.Text(), Version: "v1"}
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.Proxy = nil
+	transport, err := upstream.New(c.Upstream.CAFile)
+	if err != nil {
+		return err
+	}
 	defer transport.CloseIdleConnections()
 	localTLS, lanTLS, err := listenerTLS(c, routes)
 	if err != nil {

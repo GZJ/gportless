@@ -196,6 +196,10 @@ func attach(ctx context.Context, c config.Config, o options, w, child []string) 
 		}
 	}
 	r := client.Route{Hostname: hostname(app.Name), LAN: o["--lan"] != ""}
+	if o["--upstream-https"] != "" {
+		r.Scheme = "https"
+		r.ServerName = o["--upstream-name"]
+	}
 	if run {
 		if raw := o["--app-port"]; raw != "" {
 			r.Port, e = port(raw)
@@ -254,7 +258,7 @@ func attach(ctx context.Context, c config.Config, o options, w, child []string) 
 	if !run {
 		return lease.KeepAlive(ctx)
 	}
-	return runApp(ctx, app, lease, o["--open"] != "")
+	return runApp(ctx, app, lease, o["--open"] != "", c.Upstream.CAFile)
 }
 
 // Keep explicit cleanup available for instances installed under sudo by older versions.
