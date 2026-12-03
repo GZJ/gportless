@@ -22,7 +22,7 @@ Routes
   unregister ID | unregister --name NAME | unregister --all
 
 Proxy
-  proxy start [--lan] [--foreground] [--http-port N | --https-port N]
+  proxy start [--redirect-http-port N] [--lan] [--foreground] [--http-port N | --https-port N]
   proxy status [--json]
   proxy stop [--force]
   service install | status | uninstall
@@ -45,7 +45,7 @@ func parse(args []string) ([]string, options, []string, error) {
 		switch a {
 		case "--":
 			return words, o, args[i+1:], validate(words, o, args[i+1:])
-		case "--upstream-name", "--port-range", "--name", "--state-dir", "--config", "--ttl", "--app-port", "--http-port", "--https-port":
+		case "--redirect-http-port", "--upstream-name", "--port-range", "--name", "--state-dir", "--config", "--ttl", "--app-port", "--http-port", "--https-port":
 			i++
 			if i == len(args) || args[i] == "" || strings.HasPrefix(args[i], "--") {
 				return nil, nil, nil, fmt.Errorf("%s needs a value", a)
@@ -113,14 +113,14 @@ func validate(words []string, opts options, child []string) error {
 	case "env":
 		count, flags = max(1, len(args)), "--json"
 	case "proxy start":
-		flags = "--lan --foreground --http-port --https-port"
+		flags = "--redirect-http-port --lan --foreground --http-port --https-port"
 	case "proxy status", "trust status":
 		flags = "--json"
 	case "proxy stop":
 		flags = "--force"
 	case "service install", "service status", "service uninstall", "trust", "trust remove", "trust device":
 	case "_daemon":
-		flags = "--lan --http-port --https-port"
+		flags = "--redirect-http-port --lan --http-port --https-port"
 		if len(args) == 1 && args[0] == "resident" {
 			count = 1
 		}

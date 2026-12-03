@@ -21,17 +21,21 @@ import (
 func reuse(ctx context.Context, api *client.Client, c config.Config, o options, resident bool) error {
 	portRequested := o["--http-port"] != "" || o["--https-port"] != ""
 	wantLAN := o["--lan"] != "" || resident && c.LAN.Enabled
-	if portRequested || wantLAN {
+	if portRequested || wantLAN || o["--redirect-http-port"] != "" {
 		var info struct {
-			LAN    bool
-			Scheme string
-			Port   int
+			RedirectHTTPPort int
+			LAN              bool
+			Scheme           string
+			Port             int
 		}
 		if _, err := api.Do(ctx, "GET", "/v1/info", "", "", nil, &info); err != nil {
 			return err
 		}
 		if portRequested && (info.Port != c.Proxy.Port || info.Scheme != c.Proxy.Scheme) {
 			return fmt.Errorf("running proxy uses %s on port %d", info.Scheme, info.Port)
+		}
+		if o["--redirect-http-port"] != "" && info.RedirectHTTPPort != c.Proxy.RedirectHTTPPort {
+			return fmt.Errorf("restart the proxy to change the HTTP redirect listener")
 		}
 		if wantLAN && !info.LAN {
 			if !resident {
@@ -77,7 +81,7 @@ func ensure(ctx context.Context, c config.Config, o options, resident bool) (*cl
 	if resident {
 		args = append(args, "resident")
 	}
-	for _, k := range []string{"--state-dir", "--config", "--http-port", "--https-port"} {
+	for _, k := range []string{"--redirect-http-port", "--state-dir", "--config", "--http-port", "--https-port"} {
 		if o[k] != "" {
 			args = append(args, k, o[k])
 		}

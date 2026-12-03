@@ -70,6 +70,15 @@ func Run(ctx context.Context, args []string) error {
 			c.Proxy.Scheme = scheme
 		}
 	}
+	if raw := o["--redirect-http-port"]; raw != "" {
+		c.Proxy.RedirectHTTPPort, e = port(raw)
+		if e != nil {
+			return e
+		}
+	}
+	if e = c.Proxy.ValidateListener(); e != nil {
+		return e
+	}
 	switch w[0] {
 	case "_daemon":
 		err := daemon.Serve(ctx, c, len(w) > 1)

@@ -44,7 +44,7 @@ func (s *server) control() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/info", func(w http.ResponseWriter, r *http.Request) {
 		info := map[string]any{
-			"apiVersion": "v1", "scheme": s.cfg.Proxy.Scheme, "port": s.cfg.Proxy.Port,
+			"redirectHttpPort": s.cfg.Proxy.RedirectHTTPPort, "apiVersion": "v1", "scheme": s.cfg.Proxy.Scheme, "port": s.cfg.Proxy.Port,
 			"tlsMode": s.cfg.TLS.Mode, "resident": s.resident, "controlFile": s.cfg.Control,
 			"allowedHosts": s.cfg.Proxy.Hosts, "allowedSuffixes": s.cfg.Proxy.Suffixes,
 			"lan": s.lan != nil,

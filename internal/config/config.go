@@ -15,13 +15,17 @@ import (
 )
 
 type Proxy struct {
-	Scheme   string   `json:"scheme"`
-	Port     int      `json:"port"`
-	Suffixes []string `toml:"allowed_suffixes" json:"allowedSuffixes"`
-	Hosts    []string `toml:"allowed_hosts" json:"allowedHosts"`
+	RedirectHTTPPort int      `toml:"redirect_http_port" json:"redirectHttpPort,omitempty"`
+	Scheme           string   `json:"scheme"`
+	Port             int      `json:"port"`
+	Suffixes         []string `toml:"allowed_suffixes" json:"allowedSuffixes"`
+	Hosts            []string `toml:"allowed_hosts" json:"allowedHosts"`
 }
 
 func (p Proxy) ValidateListener() error {
+	if p.RedirectHTTPPort < 0 || p.RedirectHTTPPort > 65535 || p.RedirectHTTPPort != 0 && (p.Scheme != "https" || p.RedirectHTTPPort == p.Port) {
+		return fmt.Errorf("HTTP redirect requires HTTPS and a separate port between 1 and 65535")
+	}
 	if (p.Scheme != "http" && p.Scheme != "https") || p.Port < 1 || p.Port > 65535 {
 		return fmt.Errorf("invalid proxy configuration")
 	}

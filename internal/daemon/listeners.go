@@ -91,6 +91,25 @@ func openLoopback(c config.Config, routes *registry.Store, transport http.RoundT
 	if err != nil {
 		return nil, fmt.Errorf("load service index: %w", err)
 	}
+	opened, err := listenLoopback(c, handler, tc)
+	if err != nil {
+		return nil, err
+	}
+	if c.Proxy.RedirectHTTPPort != 0 {
+		redirect := proxy.Redirect(c, routes)
+		c.Proxy.Scheme, c.Proxy.Port = "http", c.Proxy.RedirectHTTPPort
+		extra, err := listenLoopback(c, redirect, nil)
+		if err != nil {
+			for _, l := range opened {
+				l.Close()
+			}
+			return nil, fmt.Errorf("open HTTP redirect listener: %w", err)
+		}
+		opened = append(opened, extra...)
+	}
+	return opened, nil
+}
+func listenLoopback(c config.Config, handler http.Handler, tc *tls.Config) ([]proxyListener, error) {
 	var opened []proxyListener
 	for _, ip := range []string{"127.0.0.1", "::1"} {
 		l, err := listenProxy(c, ip, handler, tc)

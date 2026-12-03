@@ -100,7 +100,7 @@ func (s *Store) validTarget(t protocol.Target) bool {
 			return false
 		}
 	}
-	return (t.Host == "127.0.0.1" || t.Host == "::1") && t.Port > 0 && t.Port <= 65535 && t.Port != s.cfg.Proxy.Port && t.Port != s.ControlPort
+	return (t.Host == "127.0.0.1" || t.Host == "::1") && t.Port > 0 && t.Port <= 65535 && t.Port != s.cfg.Proxy.Port && t.Port != s.ControlPort && t.Port != s.cfg.Proxy.RedirectHTTPPort
 }
 
 func (s *Store) save(id string, v *Entry) error {
