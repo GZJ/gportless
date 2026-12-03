@@ -10,6 +10,7 @@ import secrets
 import shutil
 import signal
 import socket
+import socketserver
 import ssl
 import subprocess
 import sys
@@ -27,6 +28,12 @@ class Backend(http.server.BaseHTTPRequestHandler):
         self.send_response(200)
         self.end_headers()
         self.wfile.write(b"hello from Python")
+
+
+def loopback_backend(port):
+    # HTTPServer does a reverse DNS lookup between bind and listen. This fixture
+    # only serves a numeric loopback address and doesn't use the server name.
+    return socketserver.ThreadingTCPServer(("127.0.0.1", port), Backend)
 
 
 def check(cli, state, port, backend_port, system_trust):
@@ -86,9 +93,7 @@ def windows_ctrl_c(pid):
 def check_interrupt(cli, backend_port):
     flags = subprocess.CREATE_NEW_CONSOLE if os.name == "nt" else 0
     for command in (["register", "external", str(backend_port)],
-                    ["run", "managed", "--", sys.executable, "-c",
-                     "import os; from http.server import HTTPServer, SimpleHTTPRequestHandler; "
-                     "HTTPServer(('127.0.0.1', int(os.environ['PORT'])), SimpleHTTPRequestHandler).serve_forever()"]):
+                    ["run", "managed", "--", sys.executable, __file__, "--serve-managed"]):
         with subprocess.Popen([*cli, *command], creationflags=flags) as process:
             try:
                 for _ in range(100):
@@ -100,7 +105,7 @@ def check_interrupt(cli, backend_port):
                         raise RuntimeError(f"{command[0]} exited before becoming ready")
                     time.sleep(0.1)
                 else:
-                    raise TimeoutError("Route never became ready")
+                    raise TimeoutError(f"{command[1]}.localhost never became ready; last route: {route!r}")
                 if os.name == "nt":
                     subprocess.run([sys.executable, __file__, "--ctrl-c", str(process.pid)], check=True)
                 else:
@@ -142,7 +147,8 @@ def main(system_trust):
         cli = [str(binary), "--state-dir", work, "--config", str(config)]
         # Generate a fresh CA for this run.
         os.environ["LOCALAPPDATA" if os.name == "nt" else "XDG_DATA_HOME"] = work
-        with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Backend) as backend:
+        with loopback_backend(0) as backend:
+            backend_port = backend.server_address[1]
             threading.Thread(target=backend.serve_forever, daemon=True).start()
             with socket.socket() as probe:
                 probe.bind(("127.0.0.1", 0))
@@ -160,8 +166,8 @@ def main(system_trust):
                         doctor.check_returncode()
                     elif doctor.returncode == 0 or "system TLS verification failed" not in doctor.stderr:
                         raise AssertionError(f"Unexpected doctor result: {doctor.stdout} {doctor.stderr}")
-                    check(cli, state, port, backend.server_port, system_trust)
-                    check_interrupt(cli, backend.server_port)
+                    check(cli, state, port, backend_port, system_trust)
+                    check_interrupt(cli, backend_port)
                 finally:
                     subprocess.run([*cli, "proxy", "stop", "--force"], check=True)
             finally:
@@ -175,6 +181,10 @@ def main(system_trust):
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--ctrl-c"]:
         windows_ctrl_c(int(sys.argv[2]))
+    elif sys.argv[1:] == ["--serve-managed"]:
+        with loopback_backend(int(os.environ["PORT"])) as backend:
+            print(f"Managed backend listening on {backend.server_address}", flush=True)
+            backend.serve_forever()
     else:
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument("--system-trust", action="store_true", help="Install and remove the test CA in the system trust store")
