@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
-	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,19 +11,16 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
-	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/GZJ/gportless/internal/config"
 	"github.com/GZJ/gportless/internal/control"
+	"github.com/GZJ/gportless/internal/lan"
 	"github.com/GZJ/gportless/internal/protocol"
-	"github.com/GZJ/gportless/internal/proxy"
 	"github.com/GZJ/gportless/internal/registry"
 	"github.com/GZJ/gportless/internal/state"
-	"github.com/GZJ/gportless/internal/tlslocal"
+
 	"github.com/gofrs/flock"
 )
 
@@ -32,6 +28,8 @@ var ErrAlreadyRunning = errors.New("instance already running")
 
 type server struct {
 	cfg                config.Config
+	lan                *lanSession
+	listenLAN          func() (*lanSession, error)
 	routes             *registry.Store
 	ep                 protocol.Endpoint
 	addr               string
@@ -44,8 +42,19 @@ type server struct {
 func (s *server) control() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/info", func(w http.ResponseWriter, r *http.Request) {
-		control.JSON(w, 200, map[string]any{"apiVersion": "v1", "scheme": s.cfg.Proxy.Scheme, "tlsMode": s.cfg.TLS.Mode, "port": s.cfg.Proxy.Port, "resident": s.resident, "controlFile": s.cfg.Control, "allowedHosts": s.cfg.Proxy.Hosts, "allowedSuffixes": s.cfg.Proxy.Suffixes})
+		info := map[string]any{
+			"apiVersion": "v1", "scheme": s.cfg.Proxy.Scheme, "port": s.cfg.Proxy.Port,
+			"tlsMode": s.cfg.TLS.Mode, "resident": s.resident, "controlFile": s.cfg.Control,
+			"allowedHosts": s.cfg.Proxy.Hosts, "allowedSuffixes": s.cfg.Proxy.Suffixes,
+			"lan": s.lan != nil,
+		}
+		if s.lan != nil {
+			info["lanAddress"] = s.lan.Addr().(*net.TCPAddr).IP.String()
+			info["lanDomain"] = s.cfg.LAN.Domain
+		}
+		control.JSON(w, http.StatusOK, info)
 	})
+	control.LAN(mux, s.setLAN)
 	control.Routes(mux, s.cfg, s.routes)
 	mux.HandleFunc("POST /internal/pin", func(w http.ResponseWriter, r *http.Request) { s.resident = true; w.WriteHeader(204) })
 	mux.HandleFunc("POST /internal/stop", func(w http.ResponseWriter, r *http.Request) {
@@ -109,74 +118,48 @@ func Serve(parent context.Context, c config.Config, resident bool) error {
 	}
 	s := &server{cfg: c, routes: routes, addr: ctl.Addr().String(), resident: resident, last: time.Now(), cancel: cancel}
 	s.ep = protocol.Endpoint{Endpoint: "http://" + s.addr, Token: rand.Text(), Version: "v1"}
-	var tlsCfg *tls.Config
-	if c.Proxy.Scheme == "https" {
-		tlsCfg = &tls.Config{MinVersion: tls.VersionTLS12}
-		switch c.TLS.Mode {
-		case "local_ca":
-			a, e := tlslocal.Load(c.PKI)
-			if e != nil {
-				return e
-			}
-			tlsCfg.GetCertificate = func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
-				if strings.EqualFold(strings.TrimSuffix(hello.ServerName, "."), "localhost") {
-					return a.Leaf("localhost")
-				}
-				name, e := c.Name(hello.ServerName)
-				if e != nil {
-					return nil, e
-				}
-				if _, ok := routes.Find(name, true); !ok {
-					return nil, fmt.Errorf("unknown SNI")
-				}
-				return a.Leaf(name)
-			}
-		case "custom":
-			p, e := tls.LoadX509KeyPair(c.TLS.Cert, c.TLS.Key)
-			if e != nil {
-				return e
-			}
-			tlsCfg.Certificates = []tls.Certificate{p}
-		default:
-			return fmt.Errorf("unknown TLS mode")
-		}
-	}
-	listeners := []net.Listener{}
-	for _, ip := range []string{"127.0.0.1", "::1"} {
-		l, e := net.Listen("tcp", net.JoinHostPort(ip, strconv.Itoa(c.Proxy.Port)))
-		if e != nil {
-			if ip == "::1" && (errors.Is(e, syscall.EADDRNOTAVAIL) || errors.Is(e, syscall.EAFNOSUPPORT)) {
-				continue
-			}
-			if errors.Is(e, os.ErrPermission) {
-				return fmt.Errorf("%w; choose an available high port with --%s-port", e, c.Proxy.Scheme)
-			}
-			return e
-		}
-		listeners = append(listeners, l)
-		defer l.Close()
-	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil
 	defer transport.CloseIdleConnections()
-	handler, err := proxy.Handler(c, routes, transport)
+	localTLS, lanTLS, err := listenerTLS(c, routes)
 	if err != nil {
-		return fmt.Errorf("load service index: %w", err)
+		return err
 	}
-	business := &http.Server{Handler: handler, TLSConfig: tlsCfg, ReadHeaderTimeout: 10 * time.Second}
-	admin := &http.Server{Handler: s.control(), ReadTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second}
-	errs := make(chan error, 3)
+	listeners, err := openLoopback(c, routes, transport, localTLS)
+	if err != nil {
+		return err
+	}
 	for _, l := range listeners {
-		go func() {
-			if tlsCfg != nil {
-				errs <- business.ServeTLS(l, "", "")
-			} else {
-				errs <- business.Serve(l)
-			}
-		}()
+		defer l.Close()
+		defer l.server.Close()
 	}
+	s.listenLAN = func() (*lanSession, error) {
+		ep, err := lan.Select(c.LAN.Address, c.LAN.Domain == "local")
+		if err != nil {
+			return nil, err
+		}
+		return openLAN(c, routes, transport, lanTLS, ep)
+	}
+	if c.LAN.Enabled {
+		s.mu.Lock()
+		err = s.setLAN(true)
+		s.mu.Unlock()
+		if err != nil {
+			return err
+		}
+	}
+	defer func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.stopping = true
+		s.setLAN(false)
+	}()
+	errs := make(chan error, len(listeners)+1)
+	for _, l := range listeners {
+		go func() { errs <- l.serve() }()
+	}
+	admin := &http.Server{Handler: s.control(), ReadTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second}
 	go func() { errs <- admin.Serve(ctl) }()
-	defer business.Close()
 	defer admin.Close()
 	b, _ := json.Marshal(s.ep)
 	if e = state.Write(c.Control, b); e != nil {
@@ -194,6 +177,7 @@ func Serve(parent context.Context, c config.Config, resident bool) error {
 		case e := <-errs:
 			return e
 		case <-tick.C:
+			routes.Sweep()
 			s.mu.Lock()
 			if !s.resident && len(routes.List()) > 0 {
 				s.last = time.Now()

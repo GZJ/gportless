@@ -92,11 +92,15 @@ func (c *Client) Do(ctx context.Context, method, path, key, tag string, body, ou
 	defer res.Body.Close()
 	if res.StatusCode/100 != 2 {
 		b, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
-		var detail struct{ Code string }
+		var detail struct{ Code, Message string }
 		if json.Unmarshal(b, &detail) != nil || detail.Code == "" {
 			detail.Code = res.Status
 		}
-		return "", &APIError{Status: res.StatusCode, Code: detail.Code}
+		apiErr := &APIError{Status: res.StatusCode, Code: detail.Code}
+		if detail.Message != "" {
+			return "", fmt.Errorf("%w: %s", apiErr, detail.Message)
+		}
+		return "", apiErr
 	}
 	if out != nil {
 		e = json.NewDecoder(res.Body).Decode(out)
@@ -104,6 +108,12 @@ func (c *Client) Do(ctx context.Context, method, path, key, tag string, body, ou
 		_, e = io.Copy(io.Discard, res.Body)
 	}
 	return res.Header.Get("ETag"), e
+}
+
+// SetLAN enables or disables LAN sharing for this daemon instance.
+func (c *Client) SetLAN(ctx context.Context, enabled bool) error {
+	_, err := c.Do(ctx, http.MethodPut, "/v1/proxy/lan", "", "", map[string]bool{"enabled": enabled}, nil)
+	return err
 }
 
 // Lease holds the original registration response and manages its active generation.
