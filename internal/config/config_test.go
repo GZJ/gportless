@@ -38,3 +38,31 @@ func TestDefaultConfigAndExplicitInstance(t *testing.T) {
 		t.Fatal("invalid suffix accepted")
 	}
 }
+
+func TestLANConfiguration(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(file, []byte("[lan]\nenabled=true\naddress='192.168.1.20'\ndomain='LAN.'\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(file, t.TempDir())
+	if err != nil || !cfg.LAN.Enabled || cfg.LAN.Domain != "lan" || cfg.LAN.Address != "192.168.1.20" {
+		t.Fatal(cfg.LAN, err)
+	}
+	if host, ok := cfg.LAN.Hostname("api.localhost"); !ok || host != "api.lan" {
+		t.Fatal(host, ok)
+	}
+	if host, ok := cfg.LAN.Hostname("site.demo.localhost"); !ok || host != "site.demo.lan" {
+		t.Fatal(host, ok)
+	}
+	for _, host := range []string{"localhost", "foo..localhost", "foo.example.com"} {
+		if _, ok := cfg.LAN.Hostname(host); ok {
+			t.Fatal(host)
+		}
+	}
+	for _, addr := range []string{"127.0.0.1", "::1", "0.0.0.0", "8.8.8.8", "invalid"} {
+		l := LAN{Domain: "local", Address: addr}
+		if err := l.validate(); err == nil {
+			t.Fatal(addr)
+		}
+	}
+}

@@ -15,6 +15,7 @@ import (
 )
 
 type Config struct {
+	LAN   LAN
 	Proxy struct {
 		Scheme   string
 		Port     int
@@ -65,6 +66,7 @@ func Load(file, state string) (c Config, err error) {
 		}
 		c.Control = filepath.Join(c.State, "control.json")
 	}
+	c.LAN.Domain = "local"
 	c.Proxy.Scheme = "https"
 	c.Proxy.Port = 443
 	c.Proxy.Suffixes = []string{"localhost"}
@@ -82,6 +84,9 @@ func Load(file, state string) (c Config, err error) {
 	}
 	if (c.Proxy.Scheme != "http" && c.Proxy.Scheme != "https") || c.Proxy.Port < 1 || c.Proxy.Port > 65535 {
 		return c, fmt.Errorf("invalid proxy configuration")
+	}
+	if err := c.LAN.validate(); err != nil {
+		return c, err
 	}
 	for _, rules := range [][]string{c.Proxy.Hosts, c.Proxy.Suffixes} {
 		for i, raw := range rules {

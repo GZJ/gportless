@@ -8,6 +8,7 @@ type Endpoint struct {
 	Version  string `json:"apiVersion"`
 }
 type Route struct {
+	LAN      bool   `json:"lan,omitempty"`
 	Hostname string `json:"hostname"`
 	Port     int    `json:"port"`
 	Host     string `json:"host,omitempty"`
@@ -20,6 +21,8 @@ type Target struct {
 	Port int    `json:"port"`
 }
 type Record struct {
+	LAN      bool       `json:"lan,omitempty"`
+	LANURL   string     `json:"lanUrl,omitempty"`
 	Pending  bool       `json:"pending,omitempty"`
 	ID       string     `json:"id"`
 	Hostname string     `json:"hostname"`

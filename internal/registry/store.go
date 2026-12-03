@@ -26,6 +26,8 @@ type Entry struct {
 	reserved bool
 }
 type Store struct {
+	lanEnabled  bool
+	publisher   Publisher
 	mu          sync.RWMutex
 	writer      sync.Mutex
 	hosts       map[string]string
@@ -69,6 +71,10 @@ func Open(c config.Config) (*Store, error) {
 		if s.hosts[n] != "" || s.entries[r.ID].Record.ID != "" {
 			return nil, fmt.Errorf("duplicate stored route %s", n)
 		}
+		if _, valid := c.LAN.Hostname(n); r.LAN != v.Original.LAN || r.LAN && !valid {
+			return nil, fmt.Errorf("invalid stored LAN route %s", r.ID)
+		}
+		r.LANURL = "" // Derived from the current listener when read.
 		r.URL = c.URL(n)
 		v.Record = r
 		s.entries[r.ID] = v
@@ -129,6 +135,7 @@ func (s *Store) Clear() (int, error) {
 	count := len(s.entries)
 	until := time.Now().Add(time.Minute)
 	for _, entry := range s.entries {
+		s.withdraw(entry.Record)
 		s.revoked[entry.Digest] = until
 	}
 	clear(s.entries)
@@ -140,6 +147,7 @@ func (s *Store) expire() {
 	now := time.Now()
 	for id, v := range s.entries {
 		if t := v.Record.Expires; t != nil && !t.After(now) {
+			s.withdraw(v.Record)
 			delete(s.entries, id)
 			delete(s.hosts, v.Record.Hostname)
 			s.revoked[v.Digest] = now.Add(time.Minute)
@@ -159,7 +167,7 @@ func (s *Store) List() []protocol.Record {
 	out := make([]protocol.Record, 0, len(s.entries))
 	for _, entry := range s.entries {
 		if validAt(entry.Record, now) {
-			out = append(out, entry.Record)
+			out = append(out, s.visible(entry.Record))
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Hostname < out[j].Hostname })
@@ -174,7 +182,7 @@ func (s *Store) Find(value string, byName bool) (protocol.Record, bool) {
 		value = s.hosts[value]
 	}
 	entry, ok := s.entries[value]
-	return entry.Record, ok && validAt(entry.Record, time.Now())
+	return s.visible(entry.Record), ok && validAt(entry.Record, time.Now())
 }
 
 func digest(k string) string      { return fmt.Sprintf("%x", sha256.Sum256([]byte(k))) }
@@ -188,6 +196,11 @@ func (s *Store) Create(in protocol.Route, key string, pending bool) (r protocol.
 	n, e := s.cfg.Name(in.Hostname)
 	if e != nil || len(key) < 32 {
 		return r, false, Failure{400, "invalid_registration"}
+	}
+	if in.LAN {
+		if _, ok := s.cfg.LAN.Hostname(n); !ok {
+			return r, false, Failure{400, "invalid_lan_hostname"}
+		}
 	}
 	in.Hostname = n
 	if in.Host == "" {
@@ -210,9 +223,12 @@ func (s *Store) Create(in protocol.Route, key string, pending bool) (r protocol.
 	if id, ok := s.hosts[n]; ok {
 		v := s.entries[id]
 		if v.Digest == d && v.Original == in && v.reserved == pending {
-			return v.Record, false, nil
+			return s.visible(v.Record), false, nil
 		}
 		return r, false, Failure{409, "hostname_in_use"}
+	}
+	if in.LAN && !s.lanEnabled {
+		return r, false, Failure{409, "lan_disabled"}
 	}
 	for _, v := range s.entries {
 		if v.Record.Upstream == target && (pending || v.Record.Pending) {
@@ -222,19 +238,23 @@ func (s *Store) Create(in protocol.Route, key string, pending bool) (r protocol.
 			return r, false, Failure{409, "hostname_in_use"}
 		}
 	}
-	r = protocol.Record{Pending: pending, ID: "r_" + rand.Text(), Hostname: n, URL: s.cfg.URL(n), Lifetime: in.Lifetime, TTL: in.TTL, Revision: 1, Project: in.Project, Upstream: target}
+	r = protocol.Record{LAN: in.LAN, Pending: pending, ID: "r_" + rand.Text(), Hostname: n, URL: s.cfg.URL(n), Lifetime: in.Lifetime, TTL: in.TTL, Revision: 1, Project: in.Project, Upstream: target}
+	if err = s.publish(r); err != nil {
+		return protocol.Record{}, false, err
+	}
 	if r.TTL > 0 {
 		r.Expires = deadline(r.TTL)
 	}
 	v := Entry{Record: r, Digest: d, Original: in, reserved: pending}
 	if r.Lifetime == "persistent" {
 		if err = s.save(r.ID, &v); err != nil {
+			s.withdraw(r)
 			return r, false, err
 		}
 	}
 	s.entries[r.ID] = v
 	s.hosts[r.Hostname] = r.ID
-	return r, true, nil
+	return s.visible(r), true, nil
 }
 
 func Tag(r protocol.Record) string { return fmt.Sprintf("\"%s-%d\"", r.ID, r.Revision) }
@@ -267,15 +287,19 @@ func (s *Store) Change(id, key, tag, action string, port int) (protocol.Record, 
 				return r, e
 			}
 		}
+		s.withdraw(r)
 		delete(s.entries, id)
 		delete(s.hosts, v.Record.Hostname)
 		s.revoked[v.Digest] = time.Now().Add(time.Minute)
 		return r, nil
 	case "activate":
 		if !r.Pending {
-			return r, nil
+			return s.visible(r), nil
 		}
 		r.Pending = false
+		if err := s.publish(r); err != nil {
+			return v.Record, err
+		}
 	case "renew":
 		if r.TTL == 0 {
 			return r, Failure{http.StatusConflict, "persistent_route"}
@@ -302,5 +326,5 @@ func (s *Store) Change(id, key, tag, action string, port int) (protocol.Record, 
 		}
 	}
 	s.entries[id] = v
-	return r, nil
+	return s.visible(r), nil
 }
