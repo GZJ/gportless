@@ -29,6 +29,7 @@ func (p Proxy) ValidateListener() error {
 }
 
 type Config struct {
+	Ports Ports
 	LAN   LAN
 	Proxy Proxy
 	TLS   struct {
@@ -92,6 +93,9 @@ func Load(file, state string) (c Config, err error) {
 		return c, fmt.Errorf("unknown config fields: %v", md.Undecoded())
 	}
 	if err := c.Proxy.ValidateListener(); err != nil {
+		return c, err
+	}
+	if err := c.Ports.Validate(); err != nil {
 		return c, err
 	}
 	if err := c.LAN.validate(); err != nil {

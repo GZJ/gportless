@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"net/url"
 	"os"
 	"strconv"
@@ -217,19 +216,17 @@ func attach(ctx context.Context, c config.Config, o options, w, child []string) 
 		}
 		r.TTL = int(d / time.Second)
 	}
+	policy, e := portPolicy(c.Ports, o)
+	if e != nil {
+		return e
+	}
 	api, e := ensure(ctx, c, o, false)
 	if e != nil {
 		return e
 	}
 	var lease *client.Lease
 	if run {
-		probe, err := net.Listen("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(r.Port)))
-		if err != nil {
-			return err
-		}
-		r.Port = probe.Addr().(*net.TCPAddr).Port
-		lease, e = api.Reserve(ctx, r)
-		probe.Close()
+		lease, e = reservePort(ctx, api, r, policy)
 	} else {
 		lease, e = api.Register(ctx, r)
 	}

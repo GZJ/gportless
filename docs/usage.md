@@ -167,3 +167,14 @@ Run `gportless service install` as your usual user to start a resident proxy at 
 ### Trust a phone or tablet
 
 Start the HTTPS proxy once, then run `gportless trust device` on your computer. Open the printed URL on the phone over a trusted LAN. Compare the certificate's SHA-256 fingerprint with the terminal before enabling trust. The download contains the public root certificate and expires after five minutes or one download. Set `[lan].address` when several interfaces qualify. Install the downloaded CA in the device's certificate settings. On iOS, install the downloaded profile, then enable full trust under Settings → General → About → Certificate Trust Settings. [Apple's instructions](https://support.apple.com/en-us/102390)
+
+## Backend port selection
+
+By default `run` asks the OS for a free port. Use `--stable-port` to prefer a repeatable port based on the hostname, or `--port-range 4200-4299` to constrain selection. Combine both flags for stable selection within that range. Occupied and reserved ports are skipped. `--app-port N` requests one exact port. Global defaults can be set in TOML.
+
+```toml
+[ports]
+strategy = "stable"
+min = 4200
+max = 4299
+```

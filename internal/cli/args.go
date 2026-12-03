@@ -32,7 +32,7 @@ Certificates and diagnostics
   doctor [HOST] (or doctor --json)
   version (or --version)
 
-Both run forms accept --lan, --app-port N, --ttl DURATION and --json.
+Both run forms accept --stable-port, --port-range MIN-MAX, --lan, --app-port N, --ttl DURATION and --json.
 run, register and alias also accept --http-port or --https-port.`
 
 type options map[string]string
@@ -45,13 +45,13 @@ func parse(args []string) ([]string, options, []string, error) {
 		switch a {
 		case "--":
 			return words, o, args[i+1:], validate(words, o, args[i+1:])
-		case "--name", "--state-dir", "--config", "--ttl", "--app-port", "--http-port", "--https-port":
+		case "--port-range", "--name", "--state-dir", "--config", "--ttl", "--app-port", "--http-port", "--https-port":
 			i++
 			if i == len(args) || args[i] == "" || strings.HasPrefix(args[i], "--") {
 				return nil, nil, nil, fmt.Errorf("%s needs a value", a)
 			}
 			o[a] = args[i]
-		case "--running", "--lan", "--all", "--foreground", "--open", "--persistent", "--force", "--json":
+		case "--stable-port", "--running", "--lan", "--all", "--foreground", "--open", "--persistent", "--force", "--json":
 			o[a] = "1"
 		default:
 			if strings.HasPrefix(a, "-") {
@@ -88,7 +88,7 @@ func validate(words []string, opts options, child []string) error {
 	var flags string
 	switch command {
 	case "run":
-		count, flags = 1, "--open --lan --app-port --http-port --https-port --ttl --json"
+		count, flags = 1, "--stable-port --port-range --open --lan --app-port --http-port --https-port --ttl --json"
 	case "register":
 		count, flags = 2, "--lan --persistent --http-port --https-port --ttl --json"
 	case "alias":
