@@ -54,6 +54,9 @@ func Run(ctx context.Context, args []string) error {
 	if err := checkUserInvocation(w, os.Geteuid(), os.Getenv("SUDO_USER")); err != nil {
 		return err
 	}
+	if w[0] == "service" && w[1] != "install" {
+		return service.Configure(w[1], "", "")
+	}
 	c, e := config.Load(o["--config"], o["--state-dir"])
 	if e != nil {
 		return e
@@ -284,7 +287,7 @@ func checkUserInvocation(words []string, uid int, sudoUser string) error {
 	}
 	switch words[0] {
 	case "trust":
-		if len(words) > 1 {
+		if len(words) > 1 && words[1] != "device" {
 			return nil
 		}
 	case "proxy":

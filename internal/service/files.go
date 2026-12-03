@@ -7,16 +7,19 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/GZJ/gportless/internal/state"
 )
 
-func definition(platform string, args []string) string {
+func definition(platform string, args []string, env map[string]string) string {
+	keys := slices.Sorted(maps.Keys(env))
 	args = append(append([]string(nil), args...), "--foreground")
 	var b strings.Builder
 	if platform == "darwin" {
@@ -26,7 +29,17 @@ func definition(platform string, args []string) string {
 			xml.EscapeText(&b, []byte(arg))
 			b.WriteString("</string>")
 		}
-		b.WriteString("</array></dict></plist>\n")
+		b.WriteString("</array>")
+		if len(keys) > 0 {
+			b.WriteString("<key>EnvironmentVariables</key><dict>")
+			for _, key := range keys {
+				b.WriteString("<key>" + key + "</key><string>")
+				xml.EscapeText(&b, []byte(env[key]))
+				b.WriteString("</string>")
+			}
+			b.WriteString("</dict>")
+		}
+		b.WriteString("</dict></plist>\n")
 	} else {
 		b.WriteString("[Unit]\nDescription=gportless local development proxy\n[Service]\nType=simple\nExecStart=")
 		for i, arg := range args {
@@ -34,6 +47,9 @@ func definition(platform string, args []string) string {
 				b.WriteByte(' ')
 			}
 			b.WriteString(strconv.Quote(strings.NewReplacer("%", "%%", "$", "$$").Replace(arg)))
+		}
+		for _, key := range keys {
+			b.WriteString("\nEnvironment=" + strconv.Quote(key+"="+strings.ReplaceAll(env[key], "%", "%%")))
 		}
 		b.WriteString("\n[Install]\nWantedBy=default.target\n")
 	}
@@ -60,7 +76,16 @@ func configure(op string, args []string) error {
 	default:
 		return fmt.Errorf("unsupported login platform %s", runtime.GOOS)
 	}
-	return manageFiles(op, path, link, []byte(definition(runtime.GOOS, args)))
+	env := map[string]string{}
+	for _, key := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"} {
+		if value := os.Getenv(key); filepath.IsAbs(value) {
+			if strings.ContainsAny(value, "\r\n") {
+				return fmt.Errorf("unsupported newline in %s", key)
+			}
+			env[key] = value
+		}
+	}
+	return manageFiles(op, path, link, []byte(definition(runtime.GOOS, args, env)))
 }
 
 func manageFiles(op, path, link string, data []byte) error {

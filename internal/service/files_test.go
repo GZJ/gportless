@@ -11,10 +11,11 @@ import (
 
 func TestLoginDefinitions(t *testing.T) {
 	args := []string{"/a b/gportless", "--config", "x%$\"&"}
-	if s := definition("linux", args); !strings.Contains(s, `"x%%$$\"&"`) || !strings.Contains(s, "--foreground") {
+	env := map[string]string{"XDG_DATA_HOME": "/a&b%/data"}
+	if s := definition("linux", args, env); !strings.Contains(s, `Environment="XDG_DATA_HOME=/a&b%%/data"`) || !strings.Contains(s, `"x%%$$\"&"`) || !strings.Contains(s, "--foreground") {
 		t.Fatal(s)
 	}
-	if s := definition("darwin", args); !strings.Contains(s, "&amp;") || !strings.Contains(s, "<string>/a b/gportless</string>") {
+	if s := definition("darwin", args, env); !strings.Contains(s, "<string>/a&amp;b%/data</string>") || !strings.Contains(s, "&amp;") || !strings.Contains(s, "<string>/a b/gportless</string>") {
 		t.Fatal(s)
 	}
 	dir := t.TempDir()

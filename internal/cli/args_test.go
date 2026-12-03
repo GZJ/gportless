@@ -40,7 +40,7 @@ func TestRunPreservesChildArguments(t *testing.T) {
 }
 
 func TestSudoUserGuard(t *testing.T) {
-	for _, words := range [][]string{{"trust"}, {"proxy", "start"}, {"run"}, {"register"}, {"alias"}, {"_daemon"}} {
+	for _, words := range [][]string{{"trust"}, {"trust", "device"}, {"proxy", "start"}, {"run"}, {"register"}, {"alias"}, {"_daemon"}} {
 		if checkUserInvocation(words, 0, "developer") == nil {
 			t.Errorf("allowed sudo invocation: %v", words)
 		}
