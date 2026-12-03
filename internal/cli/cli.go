@@ -139,19 +139,18 @@ func Run(ctx context.Context, args []string) error {
 		if w[0] == "doctor" && strings.EqualFold(strings.TrimSuffix(w[1], "."), "localhost") {
 			return diagnoseIndex(ctx, api, c)
 		}
-		if o["--running"] != "" {
-			r, err := api.Lookup(ctx, hostname(w[1]))
-			if err != nil {
-				return err
-			}
-			if r.Pending {
-				return fmt.Errorf("%s is still starting", r.Hostname)
-			}
-			fmt.Println(r.URL)
-			return nil
+		var result struct {
+			PublicURL string
+			Running   bool
 		}
-		var result struct{ PublicURL string }
-		_, e = api.Do(ctx, "GET", "/v1/url?hostname="+url.QueryEscape(hostname(w[1])), "", "", nil, &result)
+		path := "/v1/url?hostname=" + url.QueryEscape(hostname(w[1]))
+		if o["--running"] != "" {
+			path += "&running=1"
+		}
+		_, e = api.Do(ctx, "GET", path, "", "", nil, &result)
+		if e == nil && o["--running"] != "" && !result.Running {
+			return errors.New("restart the proxy with the current binary to query active URLs")
+		}
 		if e != nil {
 			return e
 		}
@@ -205,6 +204,12 @@ func attach(ctx context.Context, c config.Config, o options, w, child []string) 
 		}
 	}
 	r := client.Route{Hostname: hostname(app.Name), LAN: o["--lan"] != ""}
+	r.Wildcard = o["--wildcard"] != ""
+	if raw := o["--alias"]; raw != "" {
+		for _, name := range strings.Split(raw, ",") {
+			r.Aliases = append(r.Aliases, hostname(name))
+		}
+	}
 	if o["--upstream-https"] != "" {
 		r.Scheme = "https"
 		r.ServerName = o["--upstream-name"]

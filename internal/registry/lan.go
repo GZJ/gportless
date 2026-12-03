@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 
 	"github.com/GZJ/gportless/internal/lan"
 	"github.com/GZJ/gportless/internal/protocol"
@@ -37,25 +38,20 @@ func (s *Store) EnableLAN(p Publisher) error {
 }
 
 func (s *Store) restoreAdvertisements(p Publisher) error {
-	records := s.List()
-	results := make(chan error, len(records))
-	var count int
-	for _, r := range records {
-		if r.LAN && !r.Pending {
-			count++
-			host, _ := s.cfg.LAN.Hostname(r.Hostname)
-			go func() { results <- p.Publish(host) }()
+	for _, r := range s.List() {
+		if !r.LAN || r.Pending {
+			continue
+		}
+		for _, host := range s.lanNames(r) {
+			err := p.Publish(host)
+			if errors.Is(err, lan.ErrNameConflict) {
+				log.Printf("restored name is available locally only: %v", err)
+			} else if err != nil {
+				return err
+			}
 		}
 	}
-	var first error
-	for range count {
-		if err := <-results; errors.Is(err, lan.ErrNameConflict) {
-			log.Printf("restored route is available locally only: %v", err)
-		} else if err != nil && first == nil {
-			first = err
-		}
-	}
-	return first
+	return nil
 }
 
 func (s *Store) DisableLAN() {
@@ -70,6 +66,7 @@ func (s *Store) DisableLAN() {
 // LAN URLs reflect the current listener and mDNS claims. Registrations retain
 // their sharing preference across listener changes.
 func (s *Store) visible(r protocol.Record) protocol.Record {
+	r.Aliases = slices.Clone(r.Aliases)
 	if r.LAN && s.lanEnabled {
 		host, ok := s.cfg.LAN.Hostname(r.Hostname)
 		if ok && (r.Pending || s.publisher == nil || s.publisher.Published(host)) {
@@ -84,8 +81,18 @@ func (s *Store) FindLAN(host string) (protocol.Record, bool) {
 	if !ok {
 		return protocol.Record{}, false
 	}
-	r, ok := s.Find(name, true)
-	return r, ok && r.LANURL != "" && !r.Pending
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	r, ok := s.match(name)
+	if !ok || !s.lanEnabled || !r.LAN || r.Pending {
+		return protocol.Record{}, false
+	}
+	canonical, _ := s.cfg.LAN.Hostname(name)
+	if s.publisher != nil && !s.publisher.Published(canonical) {
+		return protocol.Record{}, false
+	}
+	r.LANURL = s.cfg.URL(canonical)
+	return r, true
 }
 
 // Mutations are serialized by writer. Readers can continue forwarding while
@@ -94,22 +101,28 @@ func (s *Store) publish(r protocol.Record) error {
 	if !r.LAN || r.Pending || s.publisher == nil {
 		return nil
 	}
-	host, _ := s.cfg.LAN.Hostname(r.Hostname)
+	hosts := s.lanNames(r)
 	s.mu.Unlock()
 	defer s.mu.Lock()
-	if err := s.publisher.Publish(host); err != nil {
-		if errors.Is(err, lan.ErrNameConflict) {
-			return Failure{409, "lan_name_in_use"}
+	for i, host := range hosts {
+		if err := s.publisher.Publish(host); err != nil {
+			for _, published := range hosts[:i] {
+				s.publisher.Withdraw(published)
+			}
+			if errors.Is(err, lan.ErrNameConflict) {
+				return Failure{409, "lan_name_in_use"}
+			}
+			return fmt.Errorf("publish %s: %w", host, err)
 		}
-		return fmt.Errorf("publish %s: %w", host, err)
 	}
 	return nil
 }
 
 func (s *Store) withdraw(r protocol.Record) {
 	if s.publisher != nil && r.LAN && !r.Pending {
-		host, _ := s.cfg.LAN.Hostname(r.Hostname)
-		s.publisher.Withdraw(host)
+		for _, host := range s.lanNames(r) {
+			s.publisher.Withdraw(host)
+		}
 	}
 }
 
@@ -120,4 +133,14 @@ func (s *Store) Sweep() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.expire()
+}
+
+func (s *Store) lanNames(r protocol.Record) []string {
+	var hosts []string
+	for _, n := range r.Names() {
+		if h, ok := s.cfg.LAN.Hostname(n); ok {
+			hosts = append(hosts, h)
+		}
+	}
+	return hosts
 }

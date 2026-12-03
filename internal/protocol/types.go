@@ -8,15 +8,17 @@ type Endpoint struct {
 	Version  string `json:"apiVersion"`
 }
 type Route struct {
-	Scheme     string `json:"upstreamScheme,omitempty"`
-	ServerName string `json:"serverName,omitempty"`
-	LAN        bool   `json:"lan,omitempty"`
-	Hostname   string `json:"hostname"`
-	Port       int    `json:"port"`
-	Host       string `json:"host,omitempty"`
-	Lifetime   string `json:"lifetime,omitempty"`
-	TTL        int    `json:"ttlSeconds,omitempty"`
-	Project    string `json:"project,omitempty"`
+	Aliases    []string `json:"aliases,omitempty"`
+	Wildcard   bool     `json:"wildcard,omitempty"`
+	Scheme     string   `json:"upstreamScheme,omitempty"`
+	ServerName string   `json:"serverName,omitempty"`
+	LAN        bool     `json:"lan,omitempty"`
+	Hostname   string   `json:"hostname"`
+	Port       int      `json:"port"`
+	Host       string   `json:"host,omitempty"`
+	Lifetime   string   `json:"lifetime,omitempty"`
+	TTL        int      `json:"ttlSeconds,omitempty"`
+	Project    string   `json:"project,omitempty"`
 }
 type Target struct {
 	Scheme     string `json:"scheme,omitempty"`
@@ -25,6 +27,8 @@ type Target struct {
 	Port       int    `json:"port"`
 }
 type Record struct {
+	Aliases  []string   `json:"aliases,omitempty"`
+	Wildcard bool       `json:"wildcard,omitempty"`
 	LAN      bool       `json:"lan,omitempty"`
 	LANURL   string     `json:"lanUrl,omitempty"`
 	Pending  bool       `json:"pending,omitempty"`
@@ -38,3 +42,5 @@ type Record struct {
 	Revision int        `json:"revision"`
 	Project  string     `json:"project,omitempty"`
 }
+
+func (r Record) Names() []string { return append([]string{r.Hostname}, r.Aliases...) }

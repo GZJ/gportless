@@ -37,7 +37,7 @@ func listenerTLS(c config.Config, routes *registry.Store) (local, shared *tls.Co
 		local.GetCertificate = func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 			name := strings.ToLower(strings.TrimSuffix(hello.ServerName, "."))
 			if name != "localhost" {
-				if _, ok := routes.Find(name, true); !ok {
+				if _, ok := routes.Match(name); !ok {
 					return nil, fmt.Errorf("unknown SNI")
 				}
 			}

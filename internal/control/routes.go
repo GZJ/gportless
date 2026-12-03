@@ -45,6 +45,15 @@ func Routes(mux *http.ServeMux, cfg config.Config, store *registry.Store) {
 			Error(w, registry.Failure{Status: 400, Code: "invalid_hostname"})
 			return
 		}
+		if r.URL.Query().Get("running") == "1" {
+			route, ok := store.Match(n)
+			if !ok || route.Pending {
+				Error(w, registry.Failure{Status: 404, Code: "route_not_active"})
+				return
+			}
+			JSON(w, 200, map[string]any{"publicUrl": cfg.URL(n), "running": true})
+			return
+		}
 		JSON(w, 200, map[string]string{"publicUrl": cfg.URL(n)})
 	})
 	mux.HandleFunc("GET /v1/routes", func(w http.ResponseWriter, r *http.Request) { JSON(w, 200, store.List()) })

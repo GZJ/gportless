@@ -188,3 +188,9 @@ System roots are used by default. To trust a private backend CA, configure `ca_f
 ## Redirect HTTP to HTTPS
 
 Use `gportless proxy start --redirect-http-port 80` with the HTTPS listener, or set `redirect_http_port = 80` in the global `[proxy]` table. The extra loopback listener issues a 308 redirect for localhost and registered hosts, preserving the path, query and destination HTTPS port. It is disabled by default. Restart the proxy to change either listener.
+
+## Multiple names and wildcard subdomains
+
+`gportless register web 8080 --alias admin --wildcard --persistent` registers `web.localhost`, `admin.localhost`, and one subdomain label under either name (for example, `tenant.web.localhost`). Repeat `--alias NAME` to add more names. The API equivalents are `"aliases":["admin.localhost"]` and `"wildcard":true`. All names share one registration, lease and backend. Exact routes take precedence. Removing a declared name removes its entire registration. Implicit wildcard matches cannot be used for removal.
+
+With LAN sharing, exact localhost names receive corresponding LAN names. Wildcards on LAN require wildcard router DNS; mDNS publishes individual names. Custom HTTPS certificates must cover the names used.

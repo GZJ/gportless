@@ -33,7 +33,7 @@ func Handler(c config.Config, routes *registry.Store, transport http.RoundTrippe
 			return
 		}
 		name, _ := c.Name(host)
-		v, ok := routes.Find(name, true)
+		v, ok := routes.Match(name)
 		if !ok {
 			http.NotFound(w, r)
 			return

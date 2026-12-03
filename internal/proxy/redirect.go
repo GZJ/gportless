@@ -18,7 +18,7 @@ func Redirect(c config.Config, routes *registry.Store) http.Handler {
 				http.NotFound(w, r)
 				return
 			}
-			if _, ok := routes.Find(name, true); !ok {
+			if _, ok := routes.Match(name); !ok {
 				http.NotFound(w, r)
 				return
 			}

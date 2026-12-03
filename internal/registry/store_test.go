@@ -2,6 +2,7 @@ package registry
 
 import (
 	"crypto/rand"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -135,7 +136,7 @@ func TestFailedSnapshotLeavesCommittedRoute(t *testing.T) {
 	if _, err := s.Change(r.ID, key, Tag(r), "patch", 8081); err == nil {
 		t.Fatal("expected snapshot failure")
 	}
-	if got, ok := s.Find(r.ID, false); !ok || got != r {
+	if got, ok := s.Find(r.ID, false); !ok || !reflect.DeepEqual(got, r) {
 		t.Fatalf("changed route after failed write: %+v", got)
 	}
 }

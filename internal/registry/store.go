@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -68,7 +70,16 @@ func Open(c config.Config) (*Store, error) {
 			err != nil || len(keyDigest) != sha256.Size || v.Original.Hostname != n || v.Original.Lifetime != "persistent" {
 			return nil, fmt.Errorf("invalid stored route %s", r.ID)
 		}
-		if s.hosts[n] != "" || s.entries[r.ID].Record.ID != "" {
+		aliases, aliasErr := s.aliases(n, r.Aliases)
+		if aliasErr != nil || !slices.Equal(aliases, r.Aliases) || !slices.Equal(aliases, v.Original.Aliases) || r.Wildcard != v.Original.Wildcard {
+			return nil, fmt.Errorf("invalid stored aliases for %s", r.ID)
+		}
+		for _, name := range r.Names() {
+			if s.hosts[name] != "" {
+				return nil, fmt.Errorf("duplicate stored name %s", name)
+			}
+		}
+		if s.entries[r.ID].Record.ID != "" {
 			return nil, fmt.Errorf("duplicate stored route %s", n)
 		}
 		if _, valid := c.LAN.Hostname(n); r.LAN != v.Original.LAN || r.LAN && !valid {
@@ -78,7 +89,7 @@ func Open(c config.Config) (*Store, error) {
 		r.URL = c.URL(n)
 		v.Record = r
 		s.entries[r.ID] = v
-		s.hosts[r.Hostname] = r.ID
+		s.index(r, true)
 	}
 	return s, nil
 }
@@ -160,7 +171,7 @@ func (s *Store) expire() {
 		if t := v.Record.Expires; t != nil && !t.After(now) {
 			s.withdraw(v.Record)
 			delete(s.entries, id)
-			delete(s.hosts, v.Record.Hostname)
+			s.index(v.Record, false)
 			s.revoked[v.Digest] = now.Add(time.Minute)
 		}
 	}
@@ -214,6 +225,10 @@ func (s *Store) Create(in protocol.Route, key string, pending bool) (r protocol.
 		}
 	}
 	in.Hostname = n
+	in.Aliases, e = s.aliases(n, in.Aliases)
+	if e != nil {
+		return r, false, e
+	}
 	if in.Host == "" {
 		in.Host = "127.0.0.1"
 	}
@@ -236,10 +251,15 @@ func (s *Store) Create(in protocol.Route, key string, pending bool) (r protocol.
 	}
 	if id, ok := s.hosts[n]; ok {
 		v := s.entries[id]
-		if v.Digest == d && v.Original == in && v.reserved == pending {
+		if v.Digest == d && reflect.DeepEqual(v.Original, in) && v.reserved == pending {
 			return s.visible(v.Record), false, nil
 		}
 		return r, false, Failure{409, "hostname_in_use"}
+	}
+	for _, alias := range in.Aliases {
+		if s.hosts[alias] != "" {
+			return r, false, Failure{409, "hostname_in_use"}
+		}
 	}
 	if in.LAN && !s.lanEnabled {
 		return r, false, Failure{409, "lan_disabled"}
@@ -252,7 +272,7 @@ func (s *Store) Create(in protocol.Route, key string, pending bool) (r protocol.
 			return r, false, Failure{409, "hostname_in_use"}
 		}
 	}
-	r = protocol.Record{LAN: in.LAN, Pending: pending, ID: "r_" + rand.Text(), Hostname: n, URL: s.cfg.URL(n), Lifetime: in.Lifetime, TTL: in.TTL, Revision: 1, Project: in.Project, Upstream: target}
+	r = protocol.Record{Aliases: in.Aliases, Wildcard: in.Wildcard, LAN: in.LAN, Pending: pending, ID: "r_" + rand.Text(), Hostname: n, URL: s.cfg.URL(n), Lifetime: in.Lifetime, TTL: in.TTL, Revision: 1, Project: in.Project, Upstream: target}
 	if err = s.publish(r); err != nil {
 		return protocol.Record{}, false, err
 	}
@@ -267,7 +287,7 @@ func (s *Store) Create(in protocol.Route, key string, pending bool) (r protocol.
 		}
 	}
 	s.entries[r.ID] = v
-	s.hosts[r.Hostname] = r.ID
+	s.index(r, true)
 	return s.visible(r), true, nil
 }
 
@@ -303,7 +323,7 @@ func (s *Store) Change(id, key, tag, action string, port int) (protocol.Record, 
 		}
 		s.withdraw(r)
 		delete(s.entries, id)
-		delete(s.hosts, v.Record.Hostname)
+		s.index(v.Record, false)
 		s.revoked[v.Digest] = time.Now().Add(time.Minute)
 		return r, nil
 	case "activate":

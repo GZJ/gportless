@@ -45,13 +45,17 @@ func parse(args []string) ([]string, options, []string, error) {
 		switch a {
 		case "--":
 			return words, o, args[i+1:], validate(words, o, args[i+1:])
-		case "--redirect-http-port", "--upstream-name", "--port-range", "--name", "--state-dir", "--config", "--ttl", "--app-port", "--http-port", "--https-port":
+		case "--alias", "--redirect-http-port", "--upstream-name", "--port-range", "--name", "--state-dir", "--config", "--ttl", "--app-port", "--http-port", "--https-port":
 			i++
 			if i == len(args) || args[i] == "" || strings.HasPrefix(args[i], "--") {
 				return nil, nil, nil, fmt.Errorf("%s needs a value", a)
 			}
-			o[a] = args[i]
-		case "--upstream-https", "--stable-port", "--running", "--lan", "--all", "--foreground", "--open", "--persistent", "--force", "--json":
+			if a == "--alias" && o[a] != "" {
+				o[a] += "," + args[i]
+			} else {
+				o[a] = args[i]
+			}
+		case "--wildcard", "--upstream-https", "--stable-port", "--running", "--lan", "--all", "--foreground", "--open", "--persistent", "--force", "--json":
 			o[a] = "1"
 		default:
 			if strings.HasPrefix(a, "-") {
@@ -88,11 +92,11 @@ func validate(words []string, opts options, child []string) error {
 	var flags string
 	switch command {
 	case "run":
-		count, flags = 1, "--upstream-https --upstream-name --stable-port --port-range --open --lan --app-port --http-port --https-port --ttl --json"
+		count, flags = 1, "--alias --wildcard --upstream-https --upstream-name --stable-port --port-range --open --lan --app-port --http-port --https-port --ttl --json"
 	case "register":
-		count, flags = 2, "--upstream-https --upstream-name --lan --persistent --http-port --https-port --ttl --json"
+		count, flags = 2, "--alias --wildcard --upstream-https --upstream-name --lan --persistent --http-port --https-port --ttl --json"
 	case "alias":
-		count, flags = 2, "--upstream-https --upstream-name --lan --http-port --https-port --json"
+		count, flags = 2, "--alias --wildcard --upstream-https --upstream-name --lan --http-port --https-port --json"
 	case "routes":
 		count, flags = min(1, len(args)), "--json"
 	case "unregister":
