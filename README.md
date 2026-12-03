@@ -47,6 +47,17 @@ Run `gportless trust` once as your usual user to trust the local CA. Then start 
 
 The default configuration file is `~/.config/gportless/config.toml` on Windows, macOS, and Linux. [Configuration, HTTPS and HTTP API](docs/usage.md)
 
+## Share a service on your LAN
+
+With the backend running on port 8080, share it with these two commands.
+
+```sh
+gportless proxy start --lan --http-port 1355
+gportless register api 8080 --lan
+```
+
+Open `http://api.local:1355` on a device on the same subnet with mDNS support. The service also keeps its `api.localhost` URL on your computer. For a proxy that is already running, use `gportless proxy start --lan` to enable sharing on its current port. [LAN configuration and HTTPS](docs/usage.md#lan-sharing)
+
 ## Release
 
 With GoReleaser v2.20.0 installed, preview the release archives in `dist/` locally.

@@ -41,15 +41,55 @@ Run both `gportless trust` and `gportless proxy start` as the account that runs 
 
 Use `gportless doctor localhost` to check the running proxy. In local CA mode it reports trust status and verifies the HTTPS listener against both your development CA and system trust roots.
 
+## LAN sharing
+
+`gportless proxy start --lan` adds a listener on one private IPv4 address. Each service opts in with `run --lan`, `register --lan`, `alias --lan`, or the API field `"lan": true`. The service index and management API stay on loopback. The LAN listener accepts requests from the selected interface's subnet. Devices on that subnet can reach each shared service with the application's own access controls.
+
+This command starts the app and publishes its LAN name.
+
+```sh
+gportless run web --lan --http-port 1355 --app-port 8080 -- python -m http.server 8080 --bind 127.0.0.1
+```
+
+Open `http://web.local:1355` on the other device. The app can keep listening on loopback. If the app validates the HTTP Host header, add `web.local` to its allowed hosts. For an existing listener, use `gportless register web 8080 --lan`. Add `--persistent` to restore the mapping across restarts. Run `gportless proxy start --lan` to enable LAN on a running local-only proxy. It reuses the current scheme and port and keeps existing local connections and leases active.
+
+To keep LAN mode enabled across starts, add a `[lan]` section to `~/.config/gportless/config.toml`.
+
+```toml
+[lan]
+enabled = true           # Start a LAN listener by default
+address = "192.168.1.20" # An address assigned to this computer
+domain = "local"         # Use mDNS for .local
+```
+
+- **Address.** Omit `address` to select the only eligible private IPv4 address. If several qualify, startup lists the choices. Pick the Wi-Fi or Ethernet address reachable by the client. After an address change, disable and re-enable LAN to repeat address selection. Restart the proxy to load edits to the configuration file.
+- **Names.** A route such as `web.localhost` gets the alias `web.local`. Nested names keep their labels (for example, `site.demo.localhost` becomes `site.demo.local`). A single-label service name works with clients that restrict mDNS lookups to two labels. gportless publishes it over IPv4 mDNS when the route becomes active and withdraws it on removal or lease expiry. If a name is taken, choose a different service name. To share a backend that already has a private registration, add a second name with `gportless alias web-demo 8080 --lan`. Allow UDP 5353 for mDNS and the proxy's TCP port on the chosen network. Guest Wi-Fi with client isolation can prevent access.
+- **Router DNS.** Set `domain = "lan"` to use `web.lan`. Add an A record for `web.lan` (or a wildcard for the zone you manage) pointing at the selected address in your LAN DNS. gportless uses your DNS for domains other than `local`.
+- **HTTPS.** With the default port, open `https://web.local`. Transfer the proxy's public `ca.pem` through a trusted channel and trust it on each client that needs HTTPS. Keep `ca-key.pem` on the proxy host. With custom TLS, the configured certificate must cover the LAN hostname. The HTTP example above needs no CA installation.
+
+Use `gportless proxy status` to see the selected address and domain. `gportless routes web` includes `lanUrl` when the LAN alias is available. A persistent shared route also works locally when the proxy starts with LAN disabled.
+
 ## HTTP registration
 
 Start the proxy and read the `controlFile` path from `gportless proxy status --json`. That file contains the local management endpoint and its bearer token. Send requests to this endpoint with `Authorization: Bearer <token>`.
+
+To change LAN mode on the running instance, set `endpoint` and `token` from its control file, then run
+
+```sh
+curl -X PUT "$endpoint/v1/proxy/lan" \
+  -H "Authorization: Bearer $token" -H "Content-Type: application/json" \
+  -d '{"enabled":true}'
+```
+
+Send `{"enabled":false}` to close the LAN listener and withdraw its mDNS names. Either request returns `204 No Content`, including repeated requests for the same state. Routes keep their IDs and sharing preferences. Re-enabling restores the LAN names of active shared routes. The API setting lasts for the current daemon process and preserves its resident or on-demand lifecycle. If activation fails, the API returns `503 lan_unavailable` with the cause, and local traffic continues. Use `GET /v1/info` to read the current state.
 
 To publish a service already listening on port 8080, send `POST /v1/routes` with `Content-Type: application/json` and a `Registration-Key` generated from 32 random bytes encoded as hex.
 
 ```json
 {"hostname":"api.localhost","port":8080,"lifetime":"lease","ttlSeconds":60}
 ```
+
+To share the route on a LAN-enabled proxy, include `"lan": true` in the same request. For example, registering `{"hostname":"api.localhost","port":8080,"lan":true}` returns a local `publicUrl` and a second `lanUrl`. A local-only proxy returns `409 lan_disabled`. An mDNS name conflict returns `409 lan_name_in_use`.
 
 Reuse the same registration key when retrying a creation request. The default lease is 60 seconds, with a supported range of 15 to 600 seconds. Use the returned `publicUrl` to reach the service. Save the route `id` and registration key. Send the same key when renewing or releasing the route.
 
@@ -63,7 +103,7 @@ For a fixed mapping that survives a proxy restart, use `"lifetime":"persistent"`
 
 ## Managed process cleanup
 
-`gportless run` sets `HOST` and `PORT` for the application's listener and `GPORTLESS_URL` for its public URL. It also sets `PORTLESS_URL` to the same URL for compatibility with Portless applications. Both URL variables override values inherited from the parent process.
+`gportless run` sets `HOST` and `PORT` for the application's listener and `GPORTLESS_URL` for its public URL. It also sets `PORTLESS_URL` to the same URL for compatibility with Portless applications. Both URL variables override values inherited from the parent process. Shared apps also receive `GPORTLESS_LAN_URL` with their LAN URL.
 
 `gportless run` launches a supervisor for each application. If the launcher exits unexpectedly, its private pipe closes and the supervisor terminates the application's process group on Linux and macOS, or its Job Object on Windows. On Unix, descendants that deliberately leave the managed process group are outside its scope. After a launcher crash, the route expires at its lease deadline.
 
