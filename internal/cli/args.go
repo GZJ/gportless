@@ -10,9 +10,9 @@ import (
 const usage = `Usage: gportless [--config FILE] [--state-dir DIR] COMMAND
 
 Applications
-  run NAME [--app-port N] [--ttl 60s] [--json] -- COMMAND [ARGS...]
-  register NAME PORT [--ttl 60s | --persistent] [--json]
-  alias NAME PORT [--json]
+  run NAME [--lan] [--app-port N] [--ttl 60s] [--json] -- COMMAND [ARGS...]
+  register NAME PORT [--lan] [--ttl 60s | --persistent] [--json]
+  alias NAME PORT [--lan] [--json]
 
 Routes
   routes [NAME] [--json]
@@ -20,7 +20,7 @@ Routes
   unregister ID | unregister --all
 
 Proxy
-  proxy start [--foreground] [--http-port N | --https-port N]
+  proxy start [--lan] [--foreground] [--http-port N | --https-port N]
   proxy status [--json]
   proxy stop [--force]
 
@@ -47,7 +47,7 @@ func parse(args []string) ([]string, options, []string, error) {
 				return nil, nil, nil, fmt.Errorf("%s needs a value", a)
 			}
 			o[a] = args[i]
-		case "--all", "--foreground", "--persistent", "--force", "--json":
+		case "--lan", "--all", "--foreground", "--persistent", "--force", "--json":
 			o[a] = "1"
 		default:
 			if strings.HasPrefix(a, "-") {
@@ -84,11 +84,11 @@ func validate(words []string, opts options, child []string) error {
 	var flags string
 	switch command {
 	case "run":
-		count, flags = 1, "--app-port --http-port --https-port --ttl --json"
+		count, flags = 1, "--lan --app-port --http-port --https-port --ttl --json"
 	case "register":
-		count, flags = 2, "--persistent --http-port --https-port --ttl --json"
+		count, flags = 2, "--lan --persistent --http-port --https-port --ttl --json"
 	case "alias":
-		count, flags = 2, "--http-port --https-port --json"
+		count, flags = 2, "--lan --http-port --https-port --json"
 	case "routes":
 		count, flags = min(1, len(args)), "--json"
 	case "unregister":
@@ -99,14 +99,14 @@ func validate(words []string, opts options, child []string) error {
 	case "url", "doctor":
 		count = 1
 	case "proxy start":
-		flags = "--foreground --http-port --https-port"
+		flags = "--lan --foreground --http-port --https-port"
 	case "proxy status", "trust status":
 		flags = "--json"
 	case "proxy stop":
 		flags = "--force"
 	case "trust", "trust remove":
 	case "_daemon":
-		flags = "--http-port --https-port"
+		flags = "--lan --http-port --https-port"
 		if len(args) == 1 && args[0] == "resident" {
 			count = 1
 		}

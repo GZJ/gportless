@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -56,6 +57,9 @@ func Run(ctx context.Context, args []string) error {
 	c, e := config.Load(o["--config"], o["--state-dir"])
 	if e != nil {
 		return e
+	}
+	if o["--lan"] != "" {
+		c.LAN.Enabled = true
 	}
 	for _, scheme := range []string{"http", "https"} {
 		if v := o["--"+scheme+"-port"]; v != "" {
@@ -147,7 +151,7 @@ func Run(ctx context.Context, args []string) error {
 
 func attach(ctx context.Context, c config.Config, o options, w, child []string) error {
 	run := w[0] == "run"
-	r := client.Route{Hostname: hostname(w[1])}
+	r := client.Route{Hostname: hostname(w[1]), LAN: o["--lan"] != ""}
 	var e error
 	if run {
 		if raw := o["--app-port"]; raw != "" {
@@ -199,6 +203,9 @@ func attach(ctx context.Context, c config.Config, o options, w, child []string) 
 		e = printJSON(lease.Record)
 	} else {
 		_, e = fmt.Println(lease.URL, lease.ID)
+		if e == nil && lease.LANURL != "" {
+			_, e = fmt.Println(lease.LANURL)
+		}
 	}
 	if e != nil || lease.Lifetime == "persistent" {
 		return e
@@ -223,10 +230,17 @@ func attach(ctx context.Context, c config.Config, o options, w, child []string) 
 		alive <- err
 		cancel()
 	}()
-	env := append(os.Environ(),
+	env := slices.DeleteFunc(os.Environ(), func(item string) bool {
+		key, _, _ := strings.Cut(item, "=")
+		return strings.EqualFold(key, "GPORTLESS_LAN_URL")
+	})
+	env = append(env,
 		"HOST=127.0.0.1", "PORT="+strconv.Itoa(r.Port),
 		"GPORTLESS_URL="+lease.URL, "PORTLESS_URL="+lease.URL,
 	)
+	if lease.LANURL != "" {
+		env = append(env, "GPORTLESS_LAN_URL="+lease.LANURL)
+	}
 	e = runner.Run(ctx, child, env)
 	cancel()
 	if heartbeat := <-alive; heartbeat != nil && !errors.Is(heartbeat, context.Canceled) {

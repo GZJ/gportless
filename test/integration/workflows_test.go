@@ -30,6 +30,9 @@ func TestManagedApp(t *testing.T) {
 	if got, want := os.Getenv("PORTLESS_URL"), os.Getenv("GPORTLESS_URL"); got != want {
 		t.Fatalf("PORTLESS_URL = %q, want GPORTLESS_URL %q", got, want)
 	}
+	if value := os.Getenv("GPORTLESS_LAN_URL"); value != "" {
+		t.Fatalf("private application inherited LAN URL %q", value)
+	}
 	listener, err := net.Listen("tcp4", net.JoinHostPort(os.Getenv("HOST"), os.Getenv("PORT")))
 	if err != nil {
 		t.Fatal(err)
@@ -184,6 +187,7 @@ func TestCLIWorkflows(t *testing.T) {
 			}
 			if mode == "run" {
 				t.Setenv("PORTLESS_URL", "https://old.localhost")
+				t.Setenv("GPORTLESS_LAN_URL", "https://old.local")
 				t.Setenv("GPORTLESS_URL", "https://previous.localhost")
 				self, err := os.Executable()
 				if err != nil {
@@ -225,6 +229,9 @@ func TestCLIWorkflows(t *testing.T) {
 			appPort := strconv.Itoa(backend.Listener.Addr().(*net.TCPAddr).Port)
 			start := func() { call("proxy", "start", "--http-port", port) }
 			start()
+			if out, err := cmd(ctx, "register", mode, appPort, "--lan").CombinedOutput(); err == nil || !bytes.Contains(out, []byte("running proxy is local-only")) {
+				t.Fatalf("request to share on a private proxy: %v, %s", err, out)
+			}
 			out := call("register", mode, appPort, "--persistent", "--json")
 			var row struct{ ID string }
 			if err := json.Unmarshal(out, &row); err != nil || row.ID == "" {

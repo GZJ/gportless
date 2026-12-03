@@ -27,7 +27,7 @@ func TestReuseRejectsDifferentListenerBeforePinning(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"port":443,"scheme":"https"}`))}, nil
 	})}}
-	if err := reuse(t.Context(), api, c, options{"--http-port": "1355"}, true); err == nil {
+	if err := reuse(t.Context(), api, c, options{"--http-port": "1355", "--lan": "1"}, true); err == nil {
 		t.Fatal("expected a listener conflict")
 	}
 }
@@ -59,5 +59,30 @@ func TestStopWaitsForInstanceUnlock(t *testing.T) {
 	}
 	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestStartEnablesLANOnRunningProxy(t *testing.T) {
+	var calls []string
+	api := &client.Client{Endpoint: client.Endpoint{Endpoint: "http://127.0.0.1:9900"}, HTTP: &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
+		calls = append(calls, r.Method+" "+r.URL.Path)
+		res := &http.Response{StatusCode: 204, Body: http.NoBody}
+		switch r.URL.Path {
+		case "/v1/info":
+			res.StatusCode = 200
+			res.Body = io.NopCloser(strings.NewReader(`{"scheme":"http","port":1355,"lan":false}`))
+		case "/v1/proxy/lan":
+			body, err := io.ReadAll(r.Body)
+			if err != nil || string(body) != `{"enabled":true}` {
+				t.Fatal(string(body), err)
+			}
+		}
+		return res, nil
+	})}}
+	if err := reuse(t.Context(), api, config.Config{}, options{"--lan": "1"}, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(calls, ", "); got != "GET /v1/info, PUT /v1/proxy/lan, POST /internal/pin" {
+		t.Fatal(got)
 	}
 }
