@@ -2,6 +2,7 @@ package registry
 
 import (
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -112,5 +113,32 @@ func TestPersistentLANPublication(t *testing.T) {
 	in.Hostname = "other.localhost"
 	if _, _, err := s.Create(in, key+"x", false); err == nil || p["other.local"] {
 		t.Fatal("failed snapshot left a name claimed")
+	}
+}
+
+type synchronizedPublisher struct {
+	sync.Mutex
+	testPublisher
+}
+
+func (p *synchronizedPublisher) Publish(host string) error {
+	p.Lock()
+	defer p.Unlock()
+	return p.testPublisher.Publish(host)
+}
+func TestLANAliasConflictWithdrawsOnlyNewNames(t *testing.T) {
+	cfg, s := fixture(t)
+	cfg.LAN = config.LAN{Domain: "local"}
+	s.cfg = cfg
+	p := &synchronizedPublisher{testPublisher: testPublisher{"taken.local": true}}
+	if err := s.EnableLAN(p); err != nil {
+		t.Fatal(err)
+	}
+	in := protocol.Route{Hostname: "web.localhost", Port: 8080, LAN: true, Aliases: []string{"app.localhost", "taken.localhost"}}
+	if _, _, err := s.Create(in, "12345678901234567890123456789012", false); !errors.Is(err, Failure{409, "lan_name_in_use"}) {
+		t.Fatal(err)
+	}
+	if len(p.testPublisher) != 1 || !p.Published("taken.local") || len(s.List()) != 0 {
+		t.Fatal(p.testPublisher)
 	}
 }

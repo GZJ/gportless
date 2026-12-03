@@ -19,7 +19,7 @@ import (
 
 func diagnose(ctx context.Context, c *client.Client, name, public string) error {
 	var r client.Record
-	if _, e := c.Do(ctx, "GET", "/v1/hosts/"+url.PathEscape(name), "", "", nil, &r); e != nil {
+	if _, e := c.Do(ctx, "GET", "/v1/hosts/"+url.PathEscape(name)+"?match=1", "", "", nil, &r); e != nil {
 		return e
 	}
 	u, e := url.Parse(public)

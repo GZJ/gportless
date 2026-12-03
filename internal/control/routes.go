@@ -71,7 +71,13 @@ func Routes(mux *http.ServeMux, cfg config.Config, store *registry.Store) {
 			if byName {
 				v, _ = cfg.Name(v)
 			}
-			route, ok := store.Find(v, byName)
+			var route protocol.Record
+			var ok bool
+			if byName && r.URL.Query().Get("match") == "1" {
+				route, ok = store.Match(v)
+			} else {
+				route, ok = store.Find(v, byName)
+			}
 			if !ok {
 				Error(w, registry.Failure{Status: 404, Code: "route_not_found"})
 				return

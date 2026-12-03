@@ -120,6 +120,7 @@ func TestCLIWorkflows(t *testing.T) {
 		t.Fatalf("build: %s: %v", output, err)
 	}
 
+	t.Run("routing", func(t *testing.T) { testRoutingOptions(t, bin) })
 	for _, mode := range []string{"run", "project", "crash", "resident"} {
 		t.Run(mode, func(t *testing.T) {
 			state := t.TempDir()

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"slices"
+	"sync"
 
 	"github.com/GZJ/gportless/internal/lan"
 	"github.com/GZJ/gportless/internal/protocol"
@@ -38,17 +39,17 @@ func (s *Store) EnableLAN(p Publisher) error {
 }
 
 func (s *Store) restoreAdvertisements(p Publisher) error {
+	var names []string
 	for _, r := range s.List() {
-		if !r.LAN || r.Pending {
-			continue
+		if r.LAN && !r.Pending {
+			names = append(names, s.lanNames(r)...)
 		}
-		for _, host := range s.lanNames(r) {
-			err := p.Publish(host)
-			if errors.Is(err, lan.ErrNameConflict) {
-				log.Printf("restored name is available locally only: %v", err)
-			} else if err != nil {
-				return err
-			}
+	}
+	for i, err := range probeNames(p, names) {
+		if errors.Is(err, lan.ErrNameConflict) {
+			log.Printf("restored name %s is available locally only: %v", names[i], err)
+		} else if err != nil {
+			return err
 		}
 	}
 	return nil
@@ -104,16 +105,20 @@ func (s *Store) publish(r protocol.Record) error {
 	hosts := s.lanNames(r)
 	s.mu.Unlock()
 	defer s.mu.Lock()
-	for i, host := range hosts {
-		if err := s.publisher.Publish(host); err != nil {
-			for _, published := range hosts[:i] {
-				s.publisher.Withdraw(published)
-			}
-			if errors.Is(err, lan.ErrNameConflict) {
-				return Failure{409, "lan_name_in_use"}
-			}
-			return fmt.Errorf("publish %s: %w", host, err)
+	results := probeNames(s.publisher, hosts)
+	for i, err := range results {
+		if err == nil {
+			continue
 		}
+		for j, result := range results {
+			if result == nil {
+				s.publisher.Withdraw(hosts[j])
+			}
+		}
+		if errors.Is(err, lan.ErrNameConflict) {
+			return Failure{409, "lan_name_in_use"}
+		}
+		return fmt.Errorf("publish %s: %w", hosts[i], err)
 	}
 	return nil
 }
@@ -143,4 +148,14 @@ func (s *Store) lanNames(r protocol.Record) []string {
 		}
 	}
 	return hosts
+}
+
+func probeNames(p Publisher, names []string) []error {
+	errs := make([]error, len(names))
+	var probes sync.WaitGroup
+	for i, n := range names {
+		probes.Go(func() { errs[i] = p.Publish(n) })
+	}
+	probes.Wait()
+	return errs
 }

@@ -200,3 +200,5 @@ With LAN sharing, exact localhost names receive corresponding LAN names. Wildcar
 Run `gportless hosts sync --dry-run` to check for changes, then `gportless hosts sync` to write the exact names of active local routes. Repeat after registration changes. `gportless hosts clear` removes the managed section and also works while the proxy is stopped. Use `--file PATH` to target an existing alternate hosts file. A conflicting user-managed address or an incomplete marker aborts the update. Wildcard DNS and LAN names are managed separately.
 
 System hosts files typically require administrator access. On Unix, run `gportless proxy status` as the proxy owner, then use `sudo /absolute/path/to/gportless --state-dir /directory/containing/control.json hosts sync`. On Windows use an elevated terminal for the same account. The proxy itself runs as the usual user.
+
+For a wildcard hostname, `gportless routes HOST` shows the effective registration. API clients can request the same match with `GET /v1/hosts/{hostname}?match=1`. Omit the query for exact registered names, including explicit aliases.

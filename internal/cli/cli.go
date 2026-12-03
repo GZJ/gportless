@@ -135,7 +135,7 @@ func Run(ctx context.Context, args []string) error {
 	case "routes":
 		path = "/v1/routes"
 		if len(w) == 2 {
-			path = "/v1/hosts/" + url.PathEscape(hostname(w[1]))
+			path = "/v1/hosts/" + url.PathEscape(hostname(w[1])) + "?match=1"
 		}
 	case "url", "doctor":
 		if w[0] == "doctor" && strings.EqualFold(strings.TrimSuffix(w[1], "."), "localhost") {
