@@ -28,7 +28,7 @@ Proxy
   service install | status | uninstall
 
 Certificates and diagnostics
-  trust [status [--json] | remove]
+  trust [status [--json] | remove | device]
   doctor [HOST] (or doctor --json)
   version (or --version)
 
@@ -118,7 +118,7 @@ func validate(words []string, opts options, child []string) error {
 		flags = "--json"
 	case "proxy stop":
 		flags = "--force"
-	case "service install", "service status", "service uninstall", "trust", "trust remove":
+	case "service install", "service status", "service uninstall", "trust", "trust remove", "trust device":
 	case "_daemon":
 		flags = "--lan --http-port --https-port"
 		if len(args) == 1 && args[0] == "resident" {

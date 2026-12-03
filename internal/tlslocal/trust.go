@@ -47,18 +47,10 @@ func Trust(dir string, args []string) error {
 		}
 	}
 	path := filepath.Join(dir, "ca.pem")
-	raw, e := os.ReadFile(path)
+	cert, e := publicCA(dir)
 	if os.IsNotExist(e) && op == "status" {
 		return json.NewEncoder(os.Stdout).Encode(map[string]any{"initialized": false})
 	}
-	if e != nil {
-		return e
-	}
-	block, trailing := pem.Decode(raw)
-	if block == nil || block.Type != "CERTIFICATE" || len(bytes.TrimSpace(trailing)) > 0 {
-		return fmt.Errorf("invalid CA")
-	}
-	cert, e := x509.ParseCertificate(block.Bytes)
 	if e != nil {
 		return e
 	}

@@ -89,6 +89,12 @@ func Run(ctx context.Context, args []string) error {
 			return diagnoseProxy(ctx, c, o["--json"] != "")
 		}
 	case "trust":
+		if len(w) > 1 && w[1] == "device" {
+			if c.TLS.Mode != "local_ca" {
+				return errors.New("trust device needs local_ca TLS mode")
+			}
+			return tlslocal.Device(ctx, c.PKI, c.LAN.Address, os.Stdout)
+		}
 		return tlslocal.Trust(c.PKI, w[1:])
 	case "proxy":
 		if w[1] == "start" {

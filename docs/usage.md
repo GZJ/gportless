@@ -163,3 +163,7 @@ Use `gportless url NAME --running` to require an active registration. It exits w
 ## Start at login
 
 Run `gportless service install` as your usual user to start a resident proxy at the next login. Configure the listener in your global configuration file first. Explicit `--config` and `--state-dir` paths are recorded as absolute paths. Linux uses a systemd user unit, macOS uses a LaunchAgent and Windows uses the current user's Run key. Use `gportless service status` to inspect the entry or `gportless service uninstall` to remove it. Use `proxy start` or `proxy stop` for the current session. Reinstall the entry if you move the binary.
+
+### Trust a phone or tablet
+
+Start the HTTPS proxy once, then run `gportless trust device` on your computer. Open the printed URL on the phone over a trusted LAN. Compare the certificate's SHA-256 fingerprint with the terminal before enabling trust. The download contains the public root certificate and expires after five minutes or one download. Set `[lan].address` when several interfaces qualify. Install the downloaded CA in the device's certificate settings. On iOS, install the downloaded profile, then enable full trust under Settings → General → About → Certificate Trust Settings. [Apple's instructions](https://support.apple.com/en-us/102390)
